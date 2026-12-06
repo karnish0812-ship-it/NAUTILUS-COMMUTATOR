@@ -16,6 +16,13 @@
     batteryOne: document.getElementById("battery-one-control"),
     batteryTwo: document.getElementById("battery-two-control"),
     current: document.getElementById("current-control"),
+    brushOnePosition: document.getElementById("brush-one-position"),
+    brushTwoPosition: document.getElementById("brush-two-position"),
+    connectionIndicator: document.getElementById("connection-indicator"),
+    connectionValue: document.getElementById("connection-value"),
+    selectedBrushValue: document.getElementById("selected-brush-value"),
+    brushCounterclockwise: document.getElementById("brush-counterclockwise"),
+    brushClockwise: document.getElementById("brush-clockwise"),
     batteryOneValue: document.getElementById("battery-one-value"),
     batteryTwoValue: document.getElementById("battery-two-value"),
     batteryOneMeter: document.getElementById("battery-one-meter"),
@@ -41,7 +48,14 @@
     batteries: [true, true],
     current: false,
     rotorAngle: 0,
+    rotorRpm: 0,
+    brushes: [{ position: 0 }, { position: 2 }],
+    selectedBrush: null,
     particles: [],
+    sparks: Array.from({ length: 18 }, () => ({
+      x: 0, y: 0, vx: 0, vy: 0, life: 0, radius: 1, warning: false
+    })),
+    sparkIndex: 0,
     width: 0,
     height: 0,
     pixelRatio: 1,
@@ -69,9 +83,43 @@
   const targetNames = {
     commutator: "COMMUTATOR SWITCH",
     batteryOne: "BATTERY 01",
-    batteryTwo: "BATTERY 02"
+    batteryTwo: "BATTERY 02",
+    brushOne: "BRUSH CONTACT 01",
+    brushTwo: "BRUSH CONTACT 02"
   };
   const connectorPoints = [[-89, -68], [89, -68], [-132, 1], [132, 1]];
+  const brushPositions = [
+    { x: 0, y: -54, label: "12 O'CLOCK" },
+    { x: 54, y: 0, label: "3 O'CLOCK" },
+    { x: 0, y: 54, label: "6 O'CLOCK" },
+    { x: -54, y: 0, label: "9 O'CLOCK" }
+  ];
+  const brushPoints = [{ x: 0, y: -54 }, { x: 0, y: 54 }];
+  const batteryCablePoints = [
+    [[-181, 1], [-132, 1], [-132, -68], [-88, -68]],
+    [[181, 1], [132, 1], [132, -68], [88, -68]]
+  ];
+  const brushCablePoints = [
+    [[-88, -68], [-69, -51], [0, 0], [0, 0]],
+    [[88, -68], [69, -51], [0, 0], [0, 0]]
+  ];
+
+  function updateBrushPoint(index) {
+    const position = brushPositions[state.brushes[index].position];
+    brushPoints[index].x = position.x;
+    brushPoints[index].y = position.y;
+    brushCablePoints[index][2][0] = position.x * 0.55;
+    brushCablePoints[index][2][1] = position.y * 0.55;
+    brushCablePoints[index][3][0] = position.x;
+    brushCablePoints[index][3][1] = position.y;
+  }
+
+  function areBrushContactsAligned() {
+    return (state.brushes[0].position + 2) % brushPositions.length === state.brushes[1].position;
+  }
+
+  updateBrushPoint(0);
+  updateBrushPoint(1);
 
   function updateMachineBounds() {
     state.machine.x = state.width * 0.5;
@@ -215,7 +263,9 @@
   function isTargetHighlighted(target) {
     return state.nearbyTarget === target ||
       state.selectedTarget === target ||
-      state.hoveredTarget === target;
+      state.hoveredTarget === target ||
+      (target === "brushOne" && state.selectedBrush === 0) ||
+      (target === "brushTwo" && state.selectedBrush === 1);
   }
 
   function drawMovementBubbles() {
@@ -317,7 +367,7 @@
     context.restore();
   }
 
-  function drawCable(points, energized) {
+  function drawCable(points, energized, warning) {
     context.save();
     context.beginPath();
     context.moveTo(points[0][0], points[0][1]);
@@ -329,13 +379,75 @@
     context.strokeStyle = "#101b22";
     context.lineWidth = 8;
     context.stroke();
-    context.strokeStyle = energized ? "#62e5e2" : "#35515a";
+    context.strokeStyle = warning ? "#f1ae7d" : energized ? "#62e5e2" : "#35515a";
     context.lineWidth = energized ? 2 : 1.5;
-    if (energized) {
+    if (energized || warning) {
       context.shadowBlur = 12;
-      context.shadowColor = "#62e5e2";
+      context.shadowColor = warning ? "#f1ae7d" : "#62e5e2";
     }
     context.stroke();
+    context.restore();
+  }
+
+  function drawBrushContacts() {
+    for (let index = 0; index < state.brushes.length; index += 1) {
+      const point = brushPoints[index];
+      const target = index === 0 ? "brushOne" : "brushTwo";
+      const selected = state.selectedBrush === index;
+      const highlighted = selected || state.hoveredTarget === target;
+      context.save();
+      context.lineCap = "round";
+      context.strokeStyle = selected ? "#8ff2e8" : "#769397";
+      context.lineWidth = selected ? 5 : 4;
+      context.beginPath();
+      context.moveTo(0, -2);
+      context.lineTo(point.x * 0.76, point.y * 0.76 - 2);
+      context.stroke();
+
+      context.fillStyle = "#182d35";
+      context.strokeStyle = highlighted ? "#8ff2e8" : "#a8bdba";
+      context.lineWidth = selected ? 2 : 1;
+      context.shadowBlur = highlighted ? 12 : 0;
+      context.shadowColor = "#62e5e2";
+      context.beginPath();
+      context.arc(point.x, point.y - 2, 8, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.shadowBlur = 0;
+      context.fillStyle = areBrushContactsAligned() ? "#74f0e5" : "#f1ae7d";
+      context.beginPath();
+      context.arc(point.x, point.y - 2, 2.5, 0, Math.PI * 2);
+      context.fill();
+      if (highlighted) {
+        context.strokeStyle = "#62e5e299";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.arc(point.x, point.y - 2, 12, 0, Math.PI * 2);
+        context.stroke();
+      }
+
+      context.fillStyle = "#d1e5e0";
+      context.font = "7px monospace";
+      context.textAlign = point.x === 0 ? "left" : point.x > 0 ? "left" : "right";
+      const labelX = point.x + (point.x === 0 || point.x > 0 ? 10 : -10);
+      const labelY = point.y + (point.y < 0 ? -6 : 8);
+      context.fillText(`B${index + 1}`, labelX, labelY);
+      context.restore();
+    }
+  }
+
+  function drawElectricalSparks() {
+    context.save();
+    for (const spark of state.sparks) {
+      if (spark.life <= 0) continue;
+      context.globalAlpha = Math.min(1, spark.life * 2);
+      context.lineWidth = spark.radius;
+      context.strokeStyle = spark.warning ? "#f1ae7d" : "#9ffff1";
+      context.beginPath();
+      context.moveTo(spark.x, spark.y);
+      context.lineTo(spark.x - spark.vx * 0.025, spark.y - spark.vy * 0.025);
+      context.stroke();
+    }
     context.restore();
   }
 
@@ -373,7 +485,9 @@
 
   function drawMachine() {
     const { x, y, scale } = state.machine;
-    const active = state.current && state.batteries[0] && state.batteries[1];
+    const aligned = areBrushContactsAligned();
+    const active = state.current && state.batteries[0] && state.batteries[1] && aligned;
+    const warning = !aligned;
     context.save();
     context.translate(x, y);
     context.scale(scale, scale);
@@ -384,8 +498,8 @@
     context.fillStyle = machineGlow;
     context.fillRect(-280, -250, 560, 500);
 
-    drawCable([[-181, 1], [-132, 1], [-132, -68], [-88, -68]], state.batteries[0] && active);
-    drawCable([[181, 1], [132, 1], [132, -68], [88, -68]], state.batteries[1] && active);
+    drawCable(batteryCablePoints[0], state.batteries[0] && active, warning);
+    drawCable(batteryCablePoints[1], state.batteries[1] && active, warning);
 
     drawBattery(-210, 0, 1, state.batteries[0], isTargetHighlighted("batteryOne"));
     drawBattery(210, 0, 2, state.batteries[1], isTargetHighlighted("batteryTwo"));
@@ -400,6 +514,9 @@
     context.strokeStyle = "#324b54";
     context.lineWidth = 1;
     context.strokeRect(-101, -89, 202, 178);
+
+    drawCable(brushCablePoints[0], active, warning);
+    drawCable(brushCablePoints[1], active, warning);
 
     context.fillStyle = "#a9c1c0";
     context.textAlign = "center";
@@ -428,6 +545,8 @@
     }
     context.restore();
 
+    drawBrushContacts();
+
     context.fillStyle = "#07131c";
     context.strokeStyle = active ? "#75e9e1" : "#769095";
     context.lineWidth = 2;
@@ -452,13 +571,24 @@
     context.stroke();
     context.fillStyle = active ? "#62e5e2" : "#819396";
     context.font = "8px monospace";
-    context.fillText(active ? "CIRCUIT LIVE" : "OPEN CIRCUIT", 0, 82);
+    context.fillText(active ? "DC CURRENT" : aligned ? "CIRCUIT OPEN" : "CONTACT ERROR", 0, 82);
 
     for (const [px, py] of connectorPoints) {
       context.fillStyle = active ? "#74f0e5" : "#52666c";
       context.beginPath();
       context.arc(px, py, active ? 3 : 2, 0, Math.PI * 2);
       context.fill();
+    }
+    if (isTargetHighlighted("commutator")) {
+      context.save();
+      context.strokeStyle = "#62e5e266";
+      context.lineWidth = 1;
+      context.setLineDash([4, 4]);
+      context.beginPath();
+      context.arc(0, -2, 62, 0, Math.PI * 2);
+      context.stroke();
+      context.setLineDash([]);
+      context.restore();
     }
     if (isTargetHighlighted("commutator")) {
       context.save();
@@ -475,7 +605,7 @@
         (state.selectedTarget === "commutator" && isPlayerNear("commutator"))) {
         context.fillStyle = "#baf8f0";
         context.font = "8px monospace";
-        context.fillText("E / CLICK TO INTERACT", 0, 122);
+        context.fillText(state.selectedBrush === null ? "CLICK CONTACT / TAB SELECT" : "Q / E TURN SELECTED CONTACT", 0, 122);
       }
       context.restore();
     }
@@ -486,6 +616,7 @@
     const time = performance.now() / 1000;
     drawBackground(time);
     drawMachine();
+    drawElectricalSparks();
     if (state.phase === "playing") drawParticles(delta);
     else drawParticles(Math.min(delta, 0.016));
     drawMovementBubbles();
@@ -503,7 +634,7 @@
   }
 
   function targetRadius(target) {
-    return target === "commutator" ? 116 : 64;
+    return target === "commutator" || target === "brushOne" || target === "brushTwo" ? 116 : 64;
   }
 
   function isPlayerNear(target) {
@@ -512,6 +643,14 @@
     const dy = state.player.y - targetY();
     const radius = targetRadius(target);
     return dx * dx + dy * dy <= radius * radius;
+  }
+
+  function isCircuitReady() {
+    return state.batteries[0] && state.batteries[1] && areBrushContactsAligned();
+  }
+
+  function isCurrentFlowing() {
+    return state.current && isCircuitReady();
   }
 
   function getInteractionTarget() {
@@ -523,6 +662,11 @@
     const scale = state.machine.scale;
     const localX = (x - state.machine.x) / scale;
     const localY = (y - state.machine.y) / scale;
+    for (let index = 0; index < brushPoints.length; index += 1) {
+      const dx = localX - brushPoints[index].x;
+      const dy = localY - (brushPoints[index].y - 2);
+      if (dx * dx + dy * dy <= 13 * 13) return index === 0 ? "brushOne" : "brushTwo";
+    }
     if (Math.abs(localX + 210) <= 35 && Math.abs(localY) <= 48) return "batteryOne";
     if (Math.abs(localX - 210) <= 35 && Math.abs(localY) <= 48) return "batteryTwo";
     if (Math.abs(localX) <= 113 && Math.abs(localY) <= 101) return "commutator";
@@ -567,6 +711,13 @@
     } else if (state.phase !== "playing") {
       status = "DIVE NOT ACTIVE";
       hint = "INITIALIZE THE DIVE";
+    } else if (state.selectedBrush !== null) {
+      const brushNumber = String(state.selectedBrush + 1).padStart(2, "0");
+      const label = brushPositions[state.brushes[state.selectedBrush].position].label;
+      status = isPlayerNear("commutator")
+        ? `BRUSH ${brushNumber} SELECTED · ${label}`
+        : `APPROACH: BRUSH CONTACT ${brushNumber}`;
+      hint = isPlayerNear("commutator") ? "Q / E TURN · TAB SELECT" : "MOVE CLOSER TO THE COMMUTATOR";
     } else if (nearest || (state.selectedTarget && isPlayerNear(state.selectedTarget))) {
       const availableTarget = state.selectedTarget && isPlayerNear(state.selectedTarget)
         ? state.selectedTarget
@@ -588,9 +739,35 @@
     if (ui.interactionHint.textContent !== hint) ui.interactionHint.textContent = hint;
     ui.interactionIndicator.classList.toggle(
       "active",
-      Boolean(nearest || (state.selectedTarget && isPlayerNear(state.selectedTarget))) &&
+      Boolean(nearest || (state.selectedTarget && isPlayerNear(state.selectedTarget)) ||
+        (state.selectedBrush !== null && isPlayerNear("commutator"))) &&
         state.phase === "playing"
     );
+  }
+
+  function updateBrushControls() {
+    const selected = state.selectedBrush;
+    const brushIsReachable = selected !== null && isPlayerNear("commutator") && state.phase === "playing";
+    const brushOnePosition = brushPositions[state.brushes[0].position].label;
+    const brushTwoPosition = brushPositions[state.brushes[1].position].label;
+    const connectionStatus = areBrushContactsAligned() ? "CONTACTS ALIGNED" : "CONTACTS MISALIGNED";
+    const selectedStatus = selected === null ? "SELECT CONTACT" : `BRUSH 0${selected + 1} SELECTED`;
+    if (ui.brushOnePosition.textContent !== brushOnePosition) ui.brushOnePosition.textContent = brushOnePosition;
+    if (ui.brushTwoPosition.textContent !== brushTwoPosition) ui.brushTwoPosition.textContent = brushTwoPosition;
+    if (ui.connectionValue.textContent !== connectionStatus) ui.connectionValue.textContent = connectionStatus;
+    if (ui.selectedBrushValue.textContent !== selectedStatus) ui.selectedBrushValue.textContent = selectedStatus;
+    ui.connectionIndicator.classList.toggle("active", areBrushContactsAligned());
+    ui.connectionIndicator.classList.toggle("warning", !areBrushContactsAligned());
+    ui.brushCounterclockwise.disabled = !brushIsReachable;
+    ui.brushClockwise.disabled = !brushIsReachable;
+    updateRotorReadout();
+  }
+
+  function updateRotorReadout() {
+    const rpm = Math.round(state.rotorRpm);
+    ui.rotorRpm.textContent = String(rpm).padStart(3, "0");
+    ui.rotorValue.textContent = rpm > 2 && !isCurrentFlowing() ? "COASTING" : isCurrentFlowing() ? "ENGAGED" : "IDLE";
+    ui.rotorIndicator.classList.toggle("active", isCurrentFlowing());
   }
 
   function updatePositionReadout() {
@@ -618,6 +795,72 @@
       bubble.life -= delta;
       bubble.x += bubble.vx * delta;
       bubble.y += bubble.vy * delta;
+    }
+  }
+
+  function spawnContactSparks(index, warning) {
+    const point = brushPoints[index];
+    for (let count = 0; count < 6; count += 1) {
+      const spark = state.sparks[state.sparkIndex];
+      state.sparkIndex = (state.sparkIndex + 1) % state.sparks.length;
+      spark.x = state.machine.x + point.x * state.machine.scale;
+      spark.y = state.machine.y + (point.y - 2) * state.machine.scale;
+      spark.vx = random(-42, 42);
+      spark.vy = random(-42, 42);
+      spark.life = random(0.18, 0.42);
+      spark.radius = random(1, 2.5);
+      spark.warning = warning;
+    }
+  }
+
+  function updateContactSparks(delta) {
+    for (const spark of state.sparks) {
+      if (spark.life <= 0) continue;
+      spark.life -= delta;
+      spark.x += spark.vx * delta;
+      spark.y += spark.vy * delta;
+    }
+  }
+
+  function selectBrush(index) {
+    if (state.phase !== "playing") return;
+    state.selectedBrush = index;
+    state.selectedTarget = index === 0 ? "brushOne" : "brushTwo";
+    updateInteractionHud();
+    updateBrushControls();
+    if (!isPlayerNear("commutator")) {
+      notify("MOVE CLOSER TO THE COMMUTATOR");
+    } else {
+      notify(`BRUSH CONTACT 0${index + 1} SELECTED`);
+    }
+  }
+
+  function rotateSelectedBrush(direction) {
+    const index = state.selectedBrush;
+    if (state.phase !== "playing" || index === null) {
+      notify("SELECT A BRUSH CONTACT FIRST");
+      return;
+    }
+    if (!isPlayerNear("commutator")) {
+      notify("MOVE CLOSER TO THE COMMUTATOR");
+      return;
+    }
+
+    const wasAligned = areBrushContactsAligned();
+    const brush = state.brushes[index];
+    brush.position = (brush.position + direction + brushPositions.length) % brushPositions.length;
+    updateBrushPoint(index);
+    const aligned = areBrushContactsAligned();
+    spawnContactSparks(index, !aligned);
+    if (!aligned) state.current = false;
+    updateHud();
+
+    if (aligned && !wasAligned) {
+      notify("BRUSH CONTACTS ALIGNED · CIRCUIT READY");
+    } else if (!aligned && wasAligned) {
+      notify("WARNING: BRUSH CONTACTS MISALIGNED");
+    } else {
+      notify(`BRUSH 0${index + 1} ROTATED ${direction > 0 ? "CLOCKWISE" : "COUNTERCLOCKWISE"}`);
     }
   }
 
@@ -681,6 +924,7 @@
     if (state.hudTimer >= 0.1) {
       state.hudTimer = 0;
       updatePositionReadout();
+      updateBrushControls();
     }
   }
 
@@ -697,19 +941,23 @@
       button.setAttribute("aria-pressed", String(online));
     }
 
-    const active = state.current && state.batteries[0] && state.batteries[1];
+    const active = isCurrentFlowing();
     ui.currentIndicator.classList.toggle("active", active);
     ui.currentValue.textContent = active ? "FLOWING" : "STANDBY";
-    ui.currentCaption.textContent = active ? "Circuit integrity stable" : "Awaiting circuit input";
-    ui.rotorIndicator.classList.toggle("active", active);
-    ui.rotorValue.textContent = active ? "ENGAGED" : "IDLE";
-    ui.rotorRpm.textContent = active ? "120" : "000";
+    ui.currentCaption.textContent = active
+      ? "Direct current flowing through the commutator"
+      : !areBrushContactsAligned()
+        ? "Brush contacts misaligned · circuit open"
+        : !state.batteries[0] || !state.batteries[1]
+          ? "Restore both batteries to power the circuit"
+          : "Contacts aligned · engage the circuit";
     ui.gameStatusRing.classList.toggle("active", state.phase === "playing");
     ui.gameStatus.textContent = state.phase === "playing"
       ? active ? "CURRENT RESTORED" : "DIVE IN PROGRESS"
       : state.phase === "paused" ? "DIVE PAUSED" : state.phase === "title" ? "AWAITING OPERATOR" : "SYSTEM STANDBY";
     updateInteractionHud();
     updatePositionReadout();
+    updateBrushControls();
   }
 
   function notify(message) {
@@ -724,6 +972,10 @@
       notify("BOTH BATTERIES MUST BE ONLINE");
       return;
     }
+    if (enabled && !areBrushContactsAligned()) {
+      notify("WARNING: BRUSH CONTACTS MISALIGNED");
+      return;
+    }
     state.current = enabled;
     updateHud();
   }
@@ -733,6 +985,11 @@
       notify("NO MACHINERY IN RANGE");
       return;
     }
+    if (target === "brushOne" || target === "brushTwo") {
+      selectBrush(target === "brushOne" ? 0 : 1);
+      return;
+    }
+    state.selectedBrush = null;
     state.selectedTarget = target;
     if (!isPlayerNear(target)) {
       updateInteractionHud();
@@ -740,8 +997,11 @@
       return;
     }
     if (target === "commutator") {
+      const previousCurrent = state.current;
       setCurrent(!state.current);
-      notify(state.current ? "COMMUTATOR CURRENT ENGAGED" : "COMMUTATOR CURRENT DISENGAGED");
+      if (state.current !== previousCurrent) {
+        notify(state.current ? "COMMUTATOR CURRENT ENGAGED" : "COMMUTATOR CURRENT DISENGAGED");
+      }
     } else {
       toggleBattery(target === "batteryOne" ? 0 : 1);
     }
@@ -782,6 +1042,12 @@
     state.batteries = [true, true];
     state.current = false;
     state.rotorAngle = 0;
+    state.rotorRpm = 0;
+    state.brushes[0].position = 0;
+    state.brushes[1].position = 2;
+    updateBrushPoint(0);
+    updateBrushPoint(1);
+    state.selectedBrush = null;
     state.keys.clear();
     state.player.x = getPlayerSpawnX();
     state.player.y = state.machine.y + 42 * state.machine.scale;
@@ -793,6 +1059,7 @@
     state.selectedTarget = null;
     state.hoveredTarget = null;
     for (const bubble of state.bubbles) bubble.life = 0;
+    for (const spark of state.sparks) spark.life = 0;
     clampPlayerToBounds();
     ui.title.classList.add("dismissed");
     ui.pause.hidden = true;
@@ -804,8 +1071,12 @@
     const delta = state.lastFrame ? Math.min((timestamp - state.lastFrame) / 1000, 0.05) : 0;
     state.lastFrame = timestamp;
     updatePlayer(delta);
-    if (state.phase === "playing" && state.current && state.batteries[0] && state.batteries[1]) {
-      state.rotorAngle = (state.rotorAngle + delta * 1.3) % (Math.PI * 2);
+    if (state.phase === "playing") {
+      const targetRpm = isCurrentFlowing() ? 120 : 0;
+      const response = targetRpm > state.rotorRpm ? 2.8 : 4.5;
+      state.rotorRpm += (targetRpm - state.rotorRpm) * (1 - Math.exp(-response * delta));
+      state.rotorAngle = (state.rotorAngle + state.rotorRpm * (Math.PI * 2 / 60) * delta) % (Math.PI * 2);
+      updateContactSparks(delta);
     }
     drawScene(delta);
     window.requestAnimationFrame(frame);
@@ -831,10 +1102,21 @@
     const rect = canvas.getBoundingClientRect();
     const target = findTargetAt(event.clientX - rect.left, event.clientY - rect.top);
     if (target) {
-      interactWithTarget(target);
+      if (target === "brushOne" || target === "brushTwo") {
+        const index = target === "brushOne" ? 0 : 1;
+        if (state.selectedBrush === index && isPlayerNear("commutator")) {
+          rotateSelectedBrush(1);
+        } else {
+          selectBrush(index);
+        }
+      } else {
+        interactWithTarget(target);
+      }
     } else {
       state.selectedTarget = null;
+      state.selectedBrush = null;
       updateInteractionHud();
+      updateBrushControls();
     }
   });
 
@@ -846,6 +1128,8 @@
   ui.batteryOne.addEventListener("click", () => toggleBattery(0));
   ui.batteryTwo.addEventListener("click", () => toggleBattery(1));
   ui.current.addEventListener("click", () => setCurrent(!state.current));
+  ui.brushCounterclockwise.addEventListener("click", () => rotateSelectedBrush(-1));
+  ui.brushClockwise.addEventListener("click", () => rotateSelectedBrush(1));
 
   window.addEventListener("keydown", (event) => {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -858,8 +1142,15 @@
       pauseGame();
     } else if (key === "r") {
       restartGame();
+    } else if (key === "tab" && state.phase === "playing") {
+      event.preventDefault();
+      selectBrush(state.selectedBrush === null ? 0 : (state.selectedBrush + 1) % state.brushes.length);
     } else if ((key === "1" || key === "2") && state.phase === "playing") {
       toggleBattery(Number(key) - 1);
+    } else if (key === "q" && state.phase === "playing" && state.selectedBrush !== null) {
+      rotateSelectedBrush(-1);
+    } else if (key === "e" && state.phase === "playing" && state.selectedBrush !== null) {
+      rotateSelectedBrush(1);
     } else if ((key === "e") && state.phase === "playing") {
       interactWithTarget(getInteractionTarget());
     } else if (state.phase === "playing" &&

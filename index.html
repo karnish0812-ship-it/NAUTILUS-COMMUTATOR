@@ -51,11 +51,24 @@
           <div class="state-caption" id="current-caption">Awaiting circuit input</div>
           <button class="control-link" id="current-control" type="button">ENGAGE CIRCUIT <span>↗</span></button>
         </article>
-        <article class="telemetry-card status-card">
+        <article class="telemetry-card status-card rotor-card">
           <span class="telemetry-label">ROTOR STATUS</span>
           <div class="state-value"><span id="rotor-indicator" class="state-light"></span><b id="rotor-value">IDLE</b></div>
           <div class="state-caption">Commutator assembly</div>
           <span class="telemetry-footnote">RPM <b id="rotor-rpm">000</b></span>
+          <div class="brush-readout" aria-label="Brush contact positions">
+            <span>BRUSH 01 <b id="brush-one-position">12 O'CLOCK</b></span>
+            <span>BRUSH 02 <b id="brush-two-position">6 O'CLOCK</b></span>
+          </div>
+          <div class="connection-readout">
+            <i id="connection-indicator"></i>
+            <b id="connection-value">CONTACTS ALIGNED</b>
+          </div>
+          <div class="brush-controls" role="group" aria-label="Selected brush rotation">
+            <button id="brush-counterclockwise" type="button" aria-label="Rotate selected brush counterclockwise" disabled>↶ CCW</button>
+            <span id="selected-brush-value">SELECT CONTACT</span>
+            <button id="brush-clockwise" type="button" aria-label="Rotate selected brush clockwise" disabled>CW ↷</button>
+          </div>
         </article>
       </section>
 
@@ -76,7 +89,7 @@
           <span class="status-ring" id="game-status-ring"></span>
           <div><span class="eyebrow">SYSTEM STATUS</span><b id="game-status">AWAITING OPERATOR</b></div>
         </div>
-        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">E</span> interact <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause</div>
+        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">TAB</span> select brush <span class="hint-divider">·</span> <span class="keycap">Q/E</span> turn <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause</div>
         <div class="action-buttons">
           <button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause (P)">Ⅱ <span>PAUSE</span></button>
           <button class="icon-button" id="restart-button" type="button" aria-label="Restart game" title="Restart (R)">↻ <span>RESTART</span></button>
