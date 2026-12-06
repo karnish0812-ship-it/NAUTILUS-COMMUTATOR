@@ -59,14 +59,24 @@
         </article>
       </section>
 
-      <div class="scene-label"><span class="scene-crosshair">+</span> LIVE FEED <span class="scene-divider"></span> TRENCH FLOOR / CAM 01</div>
+      <div class="scene-label">
+        <div class="scene-location"><span class="scene-crosshair">+</span> LIVE FEED <span class="scene-divider"></span> TRENCH FLOOR / CAM 01</div>
+        <div class="player-readouts">
+          <span class="player-coordinate">ENGINEER <b>X <span id="player-position-x">000</span> · Y <span id="player-position-y">000</span></b></span>
+          <span class="interaction-readout" role="status" aria-live="polite">
+            <i id="interaction-indicator"></i>
+            <b id="interaction-status">NO TARGET IN RANGE</b>
+            <span id="interaction-hint">MOVE CLOSER TO MACHINERY</span>
+          </span>
+        </div>
+      </div>
 
       <footer class="bottom-bar">
         <div class="game-status">
           <span class="status-ring" id="game-status-ring"></span>
           <div><span class="eyebrow">SYSTEM STATUS</span><b id="game-status">AWAITING OPERATOR</b></div>
         </div>
-        <div class="operator-hint"><span class="keycap">CLICK</span> machine switch <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">P</span> pause</div>
+        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">E</span> interact <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause</div>
         <div class="action-buttons">
           <button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause (P)">Ⅱ <span>PAUSE</span></button>
           <button class="icon-button" id="restart-button" type="button" aria-label="Restart game" title="Restart (R)">↻ <span>RESTART</span></button>

@@ -90,9 +90,18 @@ button { color: inherit; }
 .telemetry-footnote { margin-top: auto; padding-top: 9px; color: #6f888e; font: 8px var(--mono); letter-spacing: .08em; }
 .telemetry-footnote b { margin-left: 5px; color: #d1e9e7; font-weight: 400; }
 
-.scene-label { align-self: flex-start; display: flex; align-items: center; gap: 9px; margin-top: 16px; color: #a4c4c6; font: 8px var(--mono); letter-spacing: .12em; }
+.scene-label { align-self: flex-start; display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; color: #a4c4c6; font: 8px var(--mono); letter-spacing: .12em; }
+.scene-location { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
 .scene-crosshair { color: var(--cyan); font-size: 14px; }
 .scene-divider { width: 22px; height: 1px; background: #5e8386; }
+.player-readouts { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-left: auto; font: 8px var(--mono); letter-spacing: .06em; }
+.player-coordinate { color: #779196; white-space: nowrap; }
+.player-coordinate b { margin-left: 5px; color: #c3d9d8; font-weight: 400; }
+.interaction-readout { display: flex; align-items: center; gap: 6px; color: #a5bcbc; white-space: nowrap; }
+.interaction-readout > i { width: 6px; height: 6px; border: 1px solid #71878b; border-radius: 50%; }
+.interaction-readout > i.active { border-color: var(--cyan); background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.interaction-readout > b { color: #b7cfce; font-weight: 400; }
+.interaction-readout > span { color: #70898d; }
 .bottom-bar { position: relative; z-index: 2; min-height: 52px; margin-top: auto; padding-top: 11px; border-top: 1px solid #aedbd51d; }
 .game-status { gap: 10px; }
 .game-status > div { display: grid; gap: 4px; }
@@ -154,7 +163,8 @@ button { color: inherit; }
   .state-value { margin-top: 9px; }
   .state-caption { font-size: 7px; }
   .control-link { font-size: 7px; }
-  .scene-label { margin-top: 11px; }
+  .scene-label { align-items: flex-start; margin-top: 11px; }
+  .player-readouts { width: 100%; justify-content: space-between; gap: 8px; }
   .operator-hint { display: none; }
   .bottom-bar { padding-top: 10px; }
   .title-panel { width: min(460px, 88vw); }
@@ -168,6 +178,8 @@ button { color: inherit; }
   .level-chip { gap: 5px; padding: 8px; font-size: 8px; }
   .telemetry-card { padding-right: 10px; padding-left: 10px; }
   .telemetry-label { letter-spacing: .04em; }
+  .player-readouts { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .interaction-readout { flex-wrap: wrap; white-space: normal; }
   .title-panel h2 { font-size: 36px; }
   .title-coordinate, .title-warning { bottom: 19px; font-size: 7px; }
   .title-warning { right: 14px; }
