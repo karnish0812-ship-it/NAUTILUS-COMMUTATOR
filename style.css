@@ -464,6 +464,46 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .level-card { min-height: auto; }
 }
 
+@media (max-width: 420px) {
+  .game-shell { min-height: 0; padding: 10px 12px 8px; }
+  .topbar { min-height: 27px; }
+  .mission-strip { margin-top: 12px; margin-bottom: 8px; }
+  .mission-strip h1 { margin-top: 4px; font-size: 13px; }
+  .level-objective { margin-top: 4px; font-size: 5px; }
+  .telemetry { gap: 4px; }
+  .telemetry-card { min-height: 0; padding: 7px; }
+  .battery-card { min-height: 128px; }
+  .rotor-card { min-height: 0; }
+  .telemetry-label { font-size: 6px; }
+  .telemetry-value { margin-top: 4px; }
+  .telemetry-value b { font-size: 17px; }
+  .state-value { margin-top: 4px; }
+  .state-caption { margin-top: 3px; font-size: 6px; }
+  .electrical-readout { margin-top: 4px; }
+  .electrical-node-chain, .node-counts,
+  .battery-reserve-row, .battery-optimization-row { display: none; }
+  .battery-system-readout { gap: 3px; margin-top: 4px; }
+  .battery-source-row { flex-wrap: nowrap; gap: 3px; }
+  .battery-source-row > span { min-width: 0; flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+  .battery-source-row button { margin-left: 0; padding: 0 4px; font-size: 5px; }
+  .rotor-speed-row { flex-wrap: wrap; gap: 5px; }
+  .brush-readout { gap: 2px; margin-top: 4px; font-size: 6px; }
+  .contact-counts, .rotor-inspection { display: none; }
+  .connection-readout, .selected-brush-readout { margin-top: 4px; font-size: 5px; }
+  .brush-controls { margin-top: 4px; }
+  .brush-controls button { min-height: 19px; font-size: 6px; }
+  .scene-label { gap: 4px; margin-top: 6px; font-size: 6px; }
+  .scene-location { gap: 5px; }
+  .depth-pressure-readout { flex-wrap: wrap; gap: 4px; padding: 3px 5px; }
+  .player-readouts { align-items: center; flex-direction: row; flex-wrap: wrap; gap: 4px 8px; }
+  .player-coordinate, .interaction-readout { font-size: 6px; }
+  .collision-readout, .strategy-readout { display: none; }
+  .threat-readout { justify-content: flex-start; flex-wrap: wrap; gap: 4px; margin-top: 0; font-size: 5px; }
+  .bottom-bar { min-height: 42px; padding-top: 5px; }
+  .game-status > div b { font-size: 7px; }
+  .icon-button { min-height: 27px; padding: 0 7px; font-size: 8px; }
+}
+
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
   scroll-behavior: auto !important;
   transition-duration: .01ms !important;
