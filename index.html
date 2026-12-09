@@ -27,7 +27,14 @@
       <section class="mission-strip" aria-label="Mission and level">
         <div>
           <span class="eyebrow">ABYSSAL TRENCH · SECTOR 07</span>
-          <h1>THE SILENT CURRENT</h1>
+          <h1>ABYSSAL INITIATION</h1>
+          <div class="level-objective">
+            <span id="level-objective">ALIGN BRUSH CONTACTS TO RESTORE POWER</span>
+            <div class="level-progress" role="progressbar" aria-label="Level 1 progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <i id="level-progress-meter"></i>
+            </div>
+            <b id="level-progress-value">00%</b>
+          </div>
         </div>
         <div class="level-chip"><span>LEVEL</span><b id="level-value">01</b><span>/ 05</span></div>
       </section>
@@ -173,6 +180,19 @@
         </div>
       </div>
 
+      <section class="tutorial-card" id="tutorial-card" aria-label="Abyssal Initiation tutorial" hidden>
+        <div class="tutorial-heading">
+          <span id="tutorial-step">GUIDANCE 01 / 10</span>
+          <span class="tutorial-live-dot"></span>
+        </div>
+        <h2 id="tutorial-title">WELCOME TO ABYSSAL INITIATION</h2>
+        <p id="tutorial-copy">Restore power to the trench commutator and bring its rotor online.</p>
+        <div class="tutorial-actions">
+          <span id="tutorial-requirement">Press CONTINUE to begin.</span>
+          <button id="tutorial-next" type="button">CONTINUE</button>
+        </div>
+      </section>
+
       <footer class="bottom-bar">
         <div class="game-status">
           <span class="status-ring" id="game-status-ring"></span>
@@ -200,6 +220,19 @@
 
       <section class="pause-screen" id="pause-screen" aria-label="Game paused" hidden>
         <div class="pause-panel"><span class="eyebrow">OPERATOR BREAK</span><h2>DESCENT PAUSED</h2><p>The trench is still waiting.</p><div class="pause-actions"><button class="start-button" id="resume-button" type="button"><span>RESUME DIVE</span><b aria-hidden="true">→</b></button><button class="pause-restart" id="pause-restart-button" type="button">↻ &nbsp; RESTART DIVE</button></div></div>
+      </section>
+
+      <section class="result-screen" id="level-result-screen" aria-labelledby="level-result-title" hidden>
+        <div class="result-panel">
+          <span class="eyebrow" id="level-result-eyebrow">OPERATION COMPLETE · LEVEL 01</span>
+          <h2 id="level-result-title">ABYSSAL INITIATION</h2>
+          <p id="level-result-message">The commutator is online. The trench is alive again.</p>
+          <div class="result-stats" id="level-result-stats" aria-label="Performance summary"></div>
+          <div class="result-actions">
+            <button class="start-button" id="continue-button" type="button"><span>CONTINUE</span><b aria-hidden="true">→</b></button>
+            <button class="pause-restart" id="restart-level-button" type="button">↻ &nbsp; RESTART LEVEL</button>
+          </div>
+        </div>
       </section>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>

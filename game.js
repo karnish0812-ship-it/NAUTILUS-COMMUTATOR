@@ -8,6 +8,23 @@
   const ui = {
     title: document.getElementById("title-screen"),
     pause: document.getElementById("pause-screen"),
+    result: document.getElementById("level-result-screen"),
+    resultEyebrow: document.getElementById("level-result-eyebrow"),
+    resultTitle: document.getElementById("level-result-title"),
+    resultMessage: document.getElementById("level-result-message"),
+    resultStats: document.getElementById("level-result-stats"),
+    continue: document.getElementById("continue-button"),
+    restartLevel: document.getElementById("restart-level-button"),
+    tutorialCard: document.getElementById("tutorial-card"),
+    tutorialStep: document.getElementById("tutorial-step"),
+    tutorialTitle: document.getElementById("tutorial-title"),
+    tutorialCopy: document.getElementById("tutorial-copy"),
+    tutorialRequirement: document.getElementById("tutorial-requirement"),
+    tutorialNext: document.getElementById("tutorial-next"),
+    levelObjective: document.getElementById("level-objective"),
+    levelProgress: document.querySelector(".level-progress"),
+    levelProgressMeter: document.getElementById("level-progress-meter"),
+    levelProgressValue: document.getElementById("level-progress-value"),
     sceneLabel: document.querySelector(".scene-label"),
     bottomBar: document.querySelector(".bottom-bar"),
     start: document.getElementById("start-button"),
@@ -203,6 +220,20 @@
       feedbackTarget: null,
       feedbackTimer: 0,
       debug: false
+    },
+    level: {
+      tutorialIndex: 0,
+      elapsed: 0,
+      objectiveHold: 0,
+      objectiveDuration: 6,
+      depletionTimer: 0,
+      movementLearned: false,
+      reachedCommutator: false,
+      selectedBrushOne: false,
+      brushOneAligned: false,
+      circuitEstablished: false,
+      rotorStarted: false,
+      tutorialTimer: 0
     }
   };
 
@@ -229,6 +260,68 @@
     depthGate: "CRUSHING DEPTH GATE",
     trenchBoundary: "TRENCH BOUNDARY"
   };
+  const levelOneTutorial = [
+    {
+      title: "WELCOME TO ABYSSAL INITIATION",
+      copy: "Restore power to the trench commutator, start the rotor, and hold steady power to complete your first operation.",
+      requirement: "Press CONTINUE or Enter to begin.",
+      target: null
+    },
+    {
+      title: "LEARN TO MOVE",
+      copy: "Use WASD or the arrow keys to swim around the chamber. Movement creates a small trail of bubbles.",
+      requirement: "Move once, then acknowledge this instruction.",
+      target: null
+    },
+    {
+      title: "APPROACH THE COMMUTATOR",
+      copy: "Swim toward the central machine. Get close enough to work on its brush contacts.",
+      requirement: "Approach the machine, then acknowledge.",
+      target: "commutator"
+    },
+    {
+      title: "SELECT BRUSH CONTACT 01",
+      copy: "Click the upper brush marked BR1, or press Tab until Brush 01 is selected.",
+      requirement: "Select Brush 01, then acknowledge.",
+      target: "brushOne"
+    },
+    {
+      title: "ALIGN THE CONTACTS",
+      copy: "With Brush 01 selected, press Q once to rotate it counterclockwise from 3 o'clock to 12 o'clock. Brush 02 is already at 6.",
+      requirement: "Align Brush 01 at 12 o'clock, then acknowledge.",
+      target: "brushOne"
+    },
+    {
+      title: "CLOSE THE CIRCUIT",
+      copy: "When both brushes settle into the correct positions, their contacts reconnect and the commutator circuit is ready.",
+      requirement: "Wait for CONNECTION RESTORED, then acknowledge.",
+      target: "commutator"
+    },
+    {
+      title: "ACTIVATE THE ROTOR",
+      copy: "Press Space to engage direct current. The rotor needs valid current and both batteries online to accelerate.",
+      requirement: "Restore current and bring the rotor above 45 RPM.",
+      target: "rotor"
+    },
+    {
+      title: "MEET BATTERY 01 AND 02",
+      copy: "Both batteries supply the circuit together. Their charge, online state, and active supply are shown in the telemetry above.",
+      requirement: "Review both battery readouts, then acknowledge.",
+      target: "batteries"
+    },
+    {
+      title: "MANAGE YOUR ENERGY",
+      copy: "Higher rotor speeds use more energy. Charging is available during a dive: use C for the lower battery, or its CHARGE control.",
+      requirement: "Keep both batteries available; charging is optional.",
+      target: "batteries"
+    },
+    {
+      title: "HOLD POWER FOR SIX SECONDS",
+      copy: "Keep the circuit connected, current flowing, and rotor above 60 RPM. An interruption resets this hold.",
+      requirement: "Maintain the required power until the progress meter completes.",
+      target: "rotor"
+    }
+  ];
   const interactionTargets = [
     "commutator", "batteryOne", "batteryTwo",
     "brushOne", "brushTwo", "rotor", "gearOne", "gearTwo"
@@ -597,6 +690,57 @@
     context.restore();
 
     drawTrenchRidge(time);
+    drawIntroInfrastructure();
+  }
+
+  function drawIntroInfrastructure() {
+    const { width, height, machine, bounds } = state;
+    const scale = machine.scale;
+    const platformY = Math.min(height - 8, bounds.bottom - 18 * scale);
+    const platformLeft = Math.max(12, machine.x - 330 * scale);
+    const platformRight = Math.min(width - 12, machine.x + 330 * scale);
+
+    context.save();
+    context.globalAlpha = 0.62;
+    context.fillStyle = "#0a1922";
+    context.fillRect(platformLeft, platformY, platformRight - platformLeft, 9 * scale);
+    context.strokeStyle = "#54717a";
+    context.lineWidth = Math.max(1, 2 * scale);
+    context.beginPath();
+    context.moveTo(platformLeft, platformY);
+    context.lineTo(platformRight, platformY);
+    context.stroke();
+    context.strokeStyle = "#1e3944";
+    context.lineWidth = Math.max(2, 5 * scale);
+    context.beginPath();
+    context.moveTo(0, machine.y + 76 * scale);
+    context.lineTo(machine.x - 144 * scale, machine.y + 76 * scale);
+    context.moveTo(machine.x + 144 * scale, machine.y + 76 * scale);
+    context.lineTo(width, machine.y + 76 * scale);
+    context.stroke();
+    context.strokeStyle = "#66838a";
+    context.lineWidth = Math.max(1, scale);
+    context.beginPath();
+    context.moveTo(0, machine.y + 73 * scale);
+    context.lineTo(machine.x - 144 * scale, machine.y + 73 * scale);
+    context.moveTo(machine.x + 144 * scale, machine.y + 73 * scale);
+    context.lineTo(width, machine.y + 73 * scale);
+    context.stroke();
+
+    for (let side = 0; side < 2; side += 1) {
+      const supportX = side === 0 ? platformLeft + 34 * scale : platformRight - 34 * scale;
+      context.strokeStyle = "#38535d";
+      context.lineWidth = Math.max(1, 3 * scale);
+      context.beginPath();
+      context.moveTo(supportX, platformY + 5 * scale);
+      context.lineTo(supportX, Math.min(height, platformY + 42 * scale));
+      context.stroke();
+      context.fillStyle = "#73c7c5";
+      context.beginPath();
+      context.arc(supportX, platformY + 4 * scale, 2 * scale, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
   }
 
   function drawDepthZones(time) {
@@ -718,7 +862,11 @@
   }
 
   function isTargetHighlighted(target) {
-    return state.nearbyTarget === target ||
+    const tutorialStep = levelOneTutorial[state.level.tutorialIndex];
+    const tutorialTarget = tutorialStep ? tutorialStep.target : null;
+    return tutorialTarget === target ||
+      (tutorialTarget === "batteries" && (target === "batteryOne" || target === "batteryTwo")) ||
+      state.nearbyTarget === target ||
       state.selectedTarget === target ||
       state.hoveredTarget === target ||
       (target === "brushOne" && state.selectedBrush === 0) ||
@@ -2132,6 +2280,171 @@
     updateInteractionHud();
     updatePositionReadout();
     updateBrushControls();
+    updateLevelHud();
+  }
+
+  function canAdvanceTutorial() {
+    switch (state.level.tutorialIndex) {
+      case 0: return true;
+      case 1: return state.level.movementLearned;
+      case 2: return state.level.reachedCommutator;
+      case 3: return state.level.selectedBrushOne;
+      case 4: return state.level.brushOneAligned;
+      case 5: return state.level.circuitEstablished;
+      case 6: return state.level.rotorStarted;
+      case 7:
+      case 8: return true;
+      default: return false;
+    }
+  }
+
+  function positionTutorialCard() {
+    if (state.width > 760) {
+      ui.tutorialCard.style.top = "";
+      ui.tutorialCard.style.bottom = "";
+      ui.tutorialCard.style.right = "";
+      ui.tutorialCard.style.width = "";
+      return;
+    }
+    if (ui.tutorialCard.hidden) return;
+
+    const shellTop = ui.tutorialCard.parentElement.getBoundingClientRect().top;
+    const sceneBottom = ui.sceneLabel.getBoundingClientRect().bottom - shellTop;
+    const footerTop = ui.bottomBar.getBoundingClientRect().top - shellTop;
+    const cardHeight = ui.tutorialCard.getBoundingClientRect().height;
+    const firstAvailableTop = sceneBottom + 8;
+    const lastAvailableTop = footerTop - cardHeight - 8;
+    const top = lastAvailableTop >= firstAvailableTop
+      ? firstAvailableTop
+      : Math.max(8, lastAvailableTop);
+
+    ui.tutorialCard.style.top = `${top}px`;
+    ui.tutorialCard.style.bottom = "auto";
+    ui.tutorialCard.style.right = "14px";
+    ui.tutorialCard.style.width = `${Math.min(290, state.width - 28)}px`;
+  }
+
+  function updateLevelHud() {
+    const stepIndex = state.level.tutorialIndex;
+    const step = levelOneTutorial[stepIndex];
+    if (!step) return;
+
+    ui.tutorialCard.hidden = state.phase !== "playing" && state.phase !== "paused";
+    positionTutorialCard();
+    ui.tutorialStep.textContent = `GUIDANCE ${String(stepIndex + 1).padStart(2, "0")} / 10`;
+    ui.tutorialTitle.textContent = step.title;
+    ui.tutorialCopy.textContent = step.copy;
+    ui.tutorialRequirement.textContent = stepIndex === levelOneTutorial.length - 1
+      ? `HOLD ${state.level.objectiveHold.toFixed(1)} / ${state.level.objectiveDuration.toFixed(1)} S`
+      : step.requirement;
+    ui.tutorialNext.textContent = stepIndex === 0 ? "CONTINUE" : "ACKNOWLEDGE";
+    ui.tutorialNext.disabled = !canAdvanceTutorial();
+    ui.levelObjective.textContent = `OBJECTIVE · ${step.title}`;
+
+    const progress = stepIndex === levelOneTutorial.length - 1
+      ? 90 + state.level.objectiveHold / state.level.objectiveDuration * 10
+      : stepIndex / (levelOneTutorial.length - 1) * 90;
+    const boundedProgress = Math.max(0, Math.min(100, progress));
+    ui.levelProgressMeter.style.width = `${boundedProgress}%`;
+    ui.levelProgress.setAttribute("aria-valuenow", String(Math.round(boundedProgress)));
+    ui.levelProgressValue.textContent = `${String(Math.round(boundedProgress)).padStart(2, "0")}%`;
+  }
+
+  function advanceTutorial() {
+    if (state.phase !== "playing") return;
+    if (!canAdvanceTutorial()) {
+      notify("COMPLETE THE CURRENT GUIDANCE STEP FIRST");
+      return;
+    }
+    state.level.tutorialIndex = Math.min(
+      state.level.tutorialIndex + 1,
+      levelOneTutorial.length - 1
+    );
+    updateLevelHud();
+    notify(`GUIDANCE ${String(state.level.tutorialIndex + 1).padStart(2, "0")} / 10`);
+  }
+
+  function formatElapsedTime(seconds) {
+    const totalSeconds = Math.floor(seconds);
+    return `${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
+  }
+
+  function finishLevel(success) {
+    if (state.phase !== "playing") return;
+    state.phase = success ? "complete" : "failed";
+    state.keys.clear();
+    if (!success) {
+      state.current = false;
+      syncElectricalSystem(0, false);
+    }
+    ui.pause.hidden = true;
+    ui.result.classList.toggle("failure", !success);
+    ui.resultEyebrow.textContent = success
+      ? "OPERATION COMPLETE · LEVEL 01"
+      : "POWER FAILURE · LEVEL 01";
+    ui.resultTitle.textContent = success
+      ? "ABYSSAL INITIATION COMPLETE"
+      : "POWER RESERVE LOST";
+    ui.resultMessage.textContent = success
+      ? "The commutator is online. The trench is alive again."
+      : "Both batteries depleted before the rotor could be restored. Restart the level and manage the reserve carefully.";
+
+    const stats = [
+      ["DIVE TIME", formatElapsedTime(state.level.elapsed)],
+      ["BATTERY 01 / 02", `${Math.round(getBatteryPercent(0))}% / ${Math.round(getBatteryPercent(1))}%`],
+      ["POWER HOLD", `${state.level.objectiveDuration.toFixed(0)} SEC`]
+    ];
+    ui.resultStats.replaceChildren();
+    for (const [label, value] of stats) {
+      const item = document.createElement("span");
+      item.append(document.createTextNode(label));
+      const detail = document.createElement("b");
+      detail.textContent = value;
+      item.append(detail);
+      ui.resultStats.append(item);
+    }
+    ui.tutorialCard.hidden = true;
+    ui.result.hidden = false;
+    updateHud();
+  }
+
+  function updateLevelOne(delta) {
+    if (state.phase !== "playing") return;
+    const level = state.level;
+    level.elapsed += delta;
+    if (state.player.moving) level.movementLearned = true;
+    if (isPlayerNear("commutator")) level.reachedCommutator = true;
+    if (state.selectedBrush === 0) level.selectedBrushOne = true;
+    if (state.brushes[0].position === 0) level.brushOneAligned = true;
+    if (state.electrical.circuitConnected) level.circuitEstablished = true;
+    if (state.electrical.flowing && state.rotorRpm >= 45) level.rotorStarted = true;
+
+    const allBatteriesDepleted = state.batteryEnergy[0] <= 0 &&
+      state.batteryEnergy[1] <= 0;
+    const recoveryInProgress = state.batteryCharging[0] || state.batteryCharging[1];
+    level.depletionTimer = allBatteriesDepleted && !recoveryInProgress
+      ? level.depletionTimer + delta
+      : 0;
+    if (level.depletionTimer >= 4) {
+      finishLevel(false);
+      return;
+    }
+
+    if (level.tutorialIndex === levelOneTutorial.length - 1) {
+      const objectivePowerAvailable = state.electrical.flowing && state.rotorRpm >= 60;
+      level.objectiveHold = objectivePowerAvailable ? level.objectiveHold + delta : 0;
+      if (level.objectiveHold >= level.objectiveDuration) {
+        level.objectiveHold = level.objectiveDuration;
+        finishLevel(true);
+        return;
+      }
+    }
+
+    level.tutorialTimer += delta;
+    if (level.tutorialTimer >= 0.1) {
+      level.tutorialTimer %= 0.1;
+      updateLevelHud();
+    }
   }
 
   function notify(message) {
@@ -2244,8 +2557,11 @@
 
   function startGame() {
     if (state.phase !== "title") return;
+    resetLevelProgress();
     state.phase = "playing";
     ui.title.classList.add("dismissed");
+    ui.result.hidden = true;
+    ui.result.classList.remove("failure");
     state.keys.clear();
     updateDepthSystem(0, false);
     updateHud();
@@ -2269,6 +2585,7 @@
   }
 
   function restartGame() {
+    resetLevelProgress();
     state.phase = "playing";
     state.batteries = [true, true];
     state.batteryEnergy = state.batteryCapacity.slice();
@@ -2319,9 +2636,25 @@
     clampPlayerToBounds();
     ui.title.classList.add("dismissed");
     ui.pause.hidden = true;
+    ui.result.hidden = true;
+    ui.result.classList.remove("failure");
     updateHud();
     updateInteractionHud();
     notify("SYSTEM REINITIALIZED · ALIGN BRUSH CONTACTS");
+  }
+
+  function resetLevelProgress() {
+    state.level.tutorialIndex = 0;
+    state.level.elapsed = 0;
+    state.level.objectiveHold = 0;
+    state.level.depletionTimer = 0;
+    state.level.movementLearned = false;
+    state.level.reachedCommutator = false;
+    state.level.selectedBrushOne = false;
+    state.level.brushOneAligned = false;
+    state.level.circuitEstablished = false;
+    state.level.rotorStarted = false;
+    state.level.tutorialTimer = 0;
   }
 
   function frame(timestamp) {
@@ -2344,6 +2677,7 @@
       state.rotorRpm += (targetRpm - state.rotorRpm) * (1 - Math.exp(-response * delta));
       state.rotorAngle = (state.rotorAngle + state.rotorRpm * (Math.PI * 2 / 60) * delta) % (Math.PI * 2);
       updateContactSparks(delta);
+      updateLevelOne(delta);
     }
     drawScene(delta);
     window.requestAnimationFrame(frame);
@@ -2389,6 +2723,11 @@
   ui.pauseRestart.addEventListener("click", restartGame);
   ui.pauseButton.addEventListener("click", pauseGame);
   ui.restart.addEventListener("click", restartGame);
+  ui.tutorialNext.addEventListener("click", advanceTutorial);
+  ui.continue.addEventListener("click", () => {
+    if (state.phase === "complete") notify("LEVEL 2 NOT AVAILABLE · LEVEL 1 COMPLETE");
+  });
+  ui.restartLevel.addEventListener("click", restartGame);
   ui.batteryOne.addEventListener("click", () => toggleBattery(0));
   ui.batteryTwo.addEventListener("click", () => toggleBattery(1));
   ui.batteryChargeButtons.forEach((button, index) => {
@@ -2410,6 +2749,8 @@
       else if (state.phase === "playing") setCurrent(!state.current);
     } else if (key === "escape" || key === "p") {
       pauseGame();
+    } else if (key === "enter" && state.phase === "playing") {
+      advanceTutorial();
     } else if (key === "r") {
       restartGame();
     } else if (key === "c" && state.phase === "playing") {
