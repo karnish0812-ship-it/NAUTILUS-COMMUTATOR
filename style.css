@@ -136,6 +136,17 @@ button { color: inherit; }
 .level-two-node-status b { color: #e7ae7b; font-weight: 400; }
 .level-two-node-status b.connected { color: var(--cyan); }
 .level-two-node-status > i { color: #526d72; font-style: normal; }
+.level-four-readout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; margin-top: 7px; color: #71878b; font: 6px var(--mono); letter-spacing: .035em; }
+.level-four-readout[hidden] { display: none; }
+.level-four-readout > span { display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
+.level-four-readout b { color: #c3d9d8; font-weight: 400; }
+.level-four-readout b.active { color: var(--cyan); }
+.level-four-readout b.warning { color: #f1ae7d; }
+.level-four-readout b.critical { color: #eb756f; }
+.level-four-readout button { grid-column: 1 / -1; min-height: 20px; border: 1px solid #62e5e255; background: #081b27d9; color: #b7eeea; cursor: pointer; font: 6px var(--mono); letter-spacing: .06em; }
+.level-four-readout button:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); }
+.level-four-readout button:disabled { opacity: .42; cursor: not-allowed; }
+.level-four-readout button[aria-pressed="true"] { border-color: #e7ae7b88; color: #ffc17f; }
 .circuit-status { margin-top: 7px; color: #789196; font: 7px var(--mono); letter-spacing: .06em; }
 .circuit-status.connected { color: var(--cyan); }
 .circuit-status.warning { color: #f1ae7d; }
@@ -291,6 +302,7 @@ button { color: inherit; }
 .result-panel h2 { margin: 14px 0 8px; color: #dff4ef; font-size: clamp(22px, 4vw, 34px); font-weight: 500; letter-spacing: .09em; }
 .result-panel > p { margin: 0; color: #9bb4b6; font-size: 11px; line-height: 1.7; }
 .result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 22px 0; }
+.result-stats.level-four-result { grid-template-columns: repeat(2, 1fr); }
 .result-stats span { padding: 10px 7px; border: 1px solid #9dcac422; color: #769297; font: 6px var(--mono); text-align: center; letter-spacing: .04em; }
 .result-stats b { display: block; margin-top: 6px; color: #c8e3df; font-size: 10px; font-weight: 400; }
 .result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }

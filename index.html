@@ -36,7 +36,7 @@
             <b id="level-progress-value">00%</b>
           </div>
         </div>
-        <div class="level-chip"><span>LEVEL</span><b id="level-value">01</b><span>/ 05</span></div>
+        <div class="level-chip"><span>LEVEL</span><b id="level-value">01</b><span>/ 04</span></div>
       </section>
 
       <section class="telemetry" aria-label="Machine telemetry">
@@ -79,10 +79,18 @@
               <span class="node-arrow" aria-hidden="true">›</span>
               <span class="electrical-node" id="node-battery-two" role="listitem" aria-label="Battery 02 node inactive"><i></i>B2</span>
             </div>
-            <div class="level-two-node-status" id="level-two-node-status" aria-label="Level 2 commutator node status" hidden>
+            <div class="level-two-node-status" id="level-two-node-status" aria-label="Relay station connection status" hidden>
               <span>STATION 01 <b id="station-one-status">OPEN</b></span>
               <i aria-hidden="true">→</i>
               <span>STATION 02 <b id="station-two-status">LOCKED</b></span>
+            </div>
+            <div class="level-four-readout" id="level-four-readout" aria-label="Level 4 rotor status" hidden>
+              <span>ROTOR 01 <b id="level-four-rotor-one">OFFLINE</b></span>
+              <span>ROTOR 02 <b id="level-four-rotor-two">OFFLINE</b></span>
+              <span>SYNC <b id="level-four-sync">WAITING</b></span>
+              <span>OVERDRIVE <b id="level-four-overdrive">STANDBY</b></span>
+              <span>COOLDOWN <b id="level-four-cooldown">READY</b></span>
+              <button id="overdrive-control" type="button" aria-pressed="false">ENGAGE OVERDRIVE</button>
             </div>
             <div class="node-counts">
               <span>ACTIVE NODES <b id="active-node-count">00</b></span>
@@ -168,7 +176,7 @@
           <span id="player-safety-value">SAFE</span>
           <span id="depth-hazard-value">PRESSURE RIDGE · CLEAR</span>
         </div>
-        <span class="level-time-readout" id="level-time-readout" hidden>DEADLINE <b id="level-time-value">06:00</b></span>
+        <span class="level-time-readout" id="level-time-readout" hidden><span id="level-time-label">DEADLINE</span> <b id="level-time-value">06:00</b></span>
         <div class="player-readouts">
           <span class="player-coordinate">ENGINEER <b>X <span id="player-position-x">000</span> · Y <span id="player-position-y">000</span></b></span>
           <span class="interaction-readout" role="status" aria-live="polite">
@@ -209,7 +217,7 @@
           <span class="status-ring" id="game-status-ring"></span>
           <div><span class="eyebrow">SYSTEM STATUS</span><b id="game-status">AWAITING OPERATOR</b></div>
         </div>
-        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">TAB</span> select brush <span class="hint-divider">·</span> <span class="keycap">Q/E</span> turn <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">C</span> recharge low battery <span class="hint-divider">·</span> <span class="keycap">X</span> power priority <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause <span class="dash-hint" id="dash-hint" hidden><span class="hint-divider">·</span> <span class="keycap">SHIFT</span> dash</span></div>
+        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">TAB</span> select brush <span class="hint-divider">·</span> <span class="keycap">Q/E</span> turn <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">C</span> recharge low battery <span class="hint-divider">·</span> <span class="keycap">X</span> power priority <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause <span class="dash-hint" id="dash-hint" hidden><span class="hint-divider">·</span> <span class="keycap">SHIFT</span> dash</span><span class="dash-hint" id="overdrive-hint" hidden><span class="hint-divider">·</span> <span class="keycap">O</span> overdrive</span></div>
         <div class="action-buttons">
           <button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause (P)">Ⅱ <span>PAUSE</span></button>
           <button class="icon-button" id="restart-button" type="button" aria-label="Restart game" title="Restart (R)">↻ <span>RESTART</span></button>
@@ -223,7 +231,7 @@
           <h2 id="title-heading">NAUTILUS<br><span>COMMUTATOR</span></h2>
           <p class="title-copy">At the edge of the abyss, the station has gone dark.<br>Restore the current. Discover what stirs below.</p>
           <button class="start-button" id="start-button" type="button"><span>INITIALIZE DIVE</span><b aria-hidden="true">→</b></button>
-          <div class="title-meta"><span>5 OPERATIONS</span><i></i><span>ONE CHANCE TO RESTORE POWER</span></div>
+          <div class="title-meta"><span>4 OPERATIONS</span><i></i><span>ONE CHANCE TO RESTORE POWER</span></div>
         </div>
         <span class="title-coordinate">68° 14′ S&nbsp; / &nbsp;31° 09′ E</span>
         <span class="title-warning"><span class="status-dot"></span> REMOTE SIGNAL DETECTED</span>
