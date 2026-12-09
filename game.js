@@ -17,6 +17,38 @@
     restart: document.getElementById("restart-button"),
     batteryOne: document.getElementById("battery-one-control"),
     batteryTwo: document.getElementById("battery-two-control"),
+    batteryControls: [
+      document.getElementById("battery-one-control"),
+      document.getElementById("battery-two-control")
+    ],
+    batteryChargeButtons: [
+      document.getElementById("battery-one-charge"),
+      document.getElementById("battery-two-charge")
+    ],
+    batteryValues: [
+      document.getElementById("battery-one-value"),
+      document.getElementById("battery-two-value")
+    ],
+    batteryMeters: [
+      document.getElementById("battery-one-meter"),
+      document.getElementById("battery-two-meter")
+    ],
+    batteryStatus: [
+      document.getElementById("battery-one-status"),
+      document.getElementById("battery-two-status")
+    ],
+    batteryCards: [
+      document.getElementById("battery-one-card"),
+      document.getElementById("battery-two-card")
+    ],
+    batteryIndicators: [
+      document.getElementById("battery-one-indicator"),
+      document.getElementById("battery-two-indicator")
+    ],
+    powerSource: document.getElementById("active-power-source"),
+    powerSourceControl: document.getElementById("power-source-control"),
+    powerAvailability: document.getElementById("total-power-availability"),
+    batteryBalance: document.getElementById("battery-balance-status"),
     current: document.getElementById("current-control"),
     currentControlLabel: document.getElementById("current-control-label"),
     currentDirection: document.getElementById("current-direction"),
@@ -41,10 +73,6 @@
     disconnectedContactCount: document.getElementById("disconnected-contact-count"),
     brushCounterclockwise: document.getElementById("brush-counterclockwise"),
     brushClockwise: document.getElementById("brush-clockwise"),
-    batteryOneValue: document.getElementById("battery-one-value"),
-    batteryTwoValue: document.getElementById("battery-two-value"),
-    batteryOneMeter: document.getElementById("battery-one-meter"),
-    batteryTwoMeter: document.getElementById("battery-two-meter"),
     currentIndicator: document.getElementById("current-indicator"),
     currentValue: document.getElementById("current-value"),
     currentCaption: document.getElementById("current-caption"),
@@ -73,6 +101,12 @@
   const state = {
     phase: "title",
     batteries: [true, true],
+    batteryEnergy: [100, 100],
+    batteryCapacity: [100, 100],
+    batteryCharging: [false, false],
+    batterySourceMode: 0,
+    batteryWarningStates: [0, 0],
+    batteryHudTimer: 0,
     current: false,
     electrical: {
       flowOffset: 0,
@@ -123,6 +157,9 @@
   };
 
   const random = (min, max) => min + Math.random() * (max - min);
+  const batteryChargeRate = 4.5;
+  const lowBatteryThreshold = 25;
+  const criticalBatteryThreshold = 10;
   const targetNames = {
     commutator: "COMMUTATOR SWITCH",
     batteryOne: "BATTERY 01",
@@ -179,7 +216,8 @@
     const contactsConnected = state.brushes.every((brush) => brush.connected && !brush.moving);
     const incorrectConnection = !areBrushContactsAligned();
     const circuitConnected = contactsConnected && !incorrectConnection;
-    const supplyAvailable = state.batteries[0] && state.batteries[1];
+    const supplyAvailable = state.batteries[0] && state.batteries[1] &&
+      state.batteryEnergy[0] > 0 && state.batteryEnergy[1] > 0;
 
     electrical.contactsConnected = contactsConnected;
     electrical.incorrectConnection = incorrectConnection;
@@ -722,14 +760,23 @@
     context.restore();
   }
 
-  function drawBattery(x, y, number, online, highlighted) {
+  function getBatteryPercent(index) {
+    return state.batteryCapacity[index] > 0
+      ? state.batteryEnergy[index] / state.batteryCapacity[index] * 100
+      : 0;
+  }
+
+  function drawBattery(x, y, number, online, highlighted, percent, charging) {
+    const warningColor = percent <= criticalBatteryThreshold
+      ? "#eb756f"
+      : percent <= lowBatteryThreshold ? "#f1ae7d" : "#62e5e2";
     context.save();
     context.translate(x, y);
     context.fillStyle = "#091822";
-    context.strokeStyle = highlighted ? "#70e9e2" : online ? "#659596" : "#42555b";
+    context.strokeStyle = highlighted ? "#70e9e2" : online ? warningColor : "#42555b";
     context.lineWidth = 1;
-    context.shadowBlur = highlighted ? 13 : 0;
-    context.shadowColor = "#62e5e2";
+    context.shadowBlur = highlighted ? 13 : charging ? 6 : online ? 4 : 0;
+    context.shadowColor = charging ? "#8ff2e8" : warningColor;
     context.beginPath();
     context.roundRect(-31, -42, 62, 84, 5);
     context.fill();
@@ -737,9 +784,11 @@
     context.shadowBlur = 0;
     context.fillStyle = "#243841";
     context.fillRect(-10, -48, 20, 6);
-    context.fillStyle = online ? "#62e5e2" : "#69777b";
-    context.globalAlpha = online ? 0.9 : 0.25;
+    context.fillStyle = "#263b44";
     context.fillRect(-22, 24, 44, 4);
+    context.fillStyle = warningColor;
+    context.globalAlpha = online || charging ? 0.95 : 0.35;
+    context.fillRect(-22, 24, 44 * Math.max(0, Math.min(1, percent / 100)), 4);
     context.globalAlpha = 1;
     context.fillStyle = "#93acb0";
     context.font = "9px monospace";
@@ -748,9 +797,12 @@
     context.fillStyle = online ? "#d7f5ee" : "#829195";
     context.font = "16px monospace";
     context.fillText(online ? "◆" : "◇", 0, 9);
-    context.fillStyle = online ? "#62e5e2" : "#f1ae7d";
+    context.fillStyle = charging ? "#8ff2e8" : online ? warningColor : "#f1ae7d";
     context.font = "7px monospace";
-    context.fillText(online ? "ONLINE" : "OFFLINE", 0, 18);
+    context.fillText(charging ? "CHARGING" : online ? "ONLINE" : percent <= 0 ? "DEPLETED" : "OFFLINE", 0, 18);
+    context.fillStyle = warningColor;
+    context.font = "6px monospace";
+    context.fillText(`${Math.round(percent)}%`, 0, 34);
     context.restore();
   }
 
@@ -775,8 +827,14 @@
     drawCable(batteryCablePoints[0], state.batteries[0] && active, warning, 1);
     drawCable(batteryCablePoints[1], state.batteries[1] && active, warning, -1);
 
-    drawBattery(-210, 0, 1, state.batteries[0], isTargetHighlighted("batteryOne"));
-    drawBattery(210, 0, 2, state.batteries[1], isTargetHighlighted("batteryTwo"));
+    drawBattery(
+      -210, 0, 1, state.batteries[0], isTargetHighlighted("batteryOne"),
+      getBatteryPercent(0), state.batteryCharging[0]
+    );
+    drawBattery(
+      210, 0, 2, state.batteries[1], isTargetHighlighted("batteryTwo"),
+      getBatteryPercent(1), state.batteryCharging[1]
+    );
 
     context.fillStyle = "#0b1c25";
     context.strokeStyle = "#637f84";
@@ -1380,19 +1438,153 @@
     }
   }
 
-  function updateHud() {
-    for (let index = 0; index < 2; index += 1) {
+  function getBatterySeverity(percent) {
+    if (percent <= 0) return 3;
+    if (percent <= criticalBatteryThreshold) return 2;
+    if (percent <= lowBatteryThreshold) return 1;
+    return 0;
+  }
+
+  function updateBatteryWarnings() {
+    const warningMessages = [];
+    for (let index = 0; index < state.batteryEnergy.length; index += 1) {
+      const severity = getBatterySeverity(getBatteryPercent(index));
+      if (severity > state.batteryWarningStates[index]) {
+        const label = severity === 3 ? "DEPLETED" : severity === 2 ? "CRITICAL" : "LOW";
+        warningMessages.push(`BATTERY 0${index + 1} ${label}`);
+      }
+      state.batteryWarningStates[index] = severity;
+    }
+    if (warningMessages.length) notify(warningMessages.join(" · "));
+  }
+
+  function updateBatteryHud() {
+    for (let index = 0; index < state.batteryEnergy.length; index += 1) {
+      const percent = getBatteryPercent(index);
+      const displayedPercent = percent <= 0
+        ? 0
+        : percent >= 100 ? 100 : Math.max(1, Math.min(99, Math.round(percent)));
       const online = state.batteries[index];
-      const value = index === 0 ? ui.batteryOneValue : ui.batteryTwoValue;
-      const meter = index === 0 ? ui.batteryOneMeter : ui.batteryTwoMeter;
-      const button = index === 0 ? ui.batteryOne : ui.batteryTwo;
-      value.textContent = online ? "100" : "00";
-      meter.style.width = online ? "100%" : "0%";
-      meter.style.background = online ? "" : "#f1ae7d";
-      button.textContent = online ? "ONLINE ↗" : "OFFLINE ↗";
-      button.setAttribute("aria-pressed", String(online));
+      const charging = state.batteryCharging[index];
+      const severity = getBatterySeverity(percent);
+      const status = charging
+        ? `CHARGING · ${displayedPercent}%`
+        : severity === 3
+          ? "DEPLETED"
+          : severity === 2
+            ? `CRITICAL · ${displayedPercent}%`
+            : severity === 1
+              ? `LOW · ${displayedPercent}%`
+              : percent >= 100
+                ? `FULL · ${online ? "ONLINE" : "OFFLINE"}`
+                : online ? "ONLINE · NORMAL" : "OFFLINE · NORMAL";
+
+      ui.batteryValues[index].textContent = String(displayedPercent).padStart(2, "0");
+      ui.batteryMeters[index].style.width = `${Math.max(0, Math.min(100, percent))}%`;
+      ui.batteryMeters[index].style.background = severity >= 2
+        ? "#eb756f"
+        : severity === 1 ? "#f1ae7d" : "";
+      ui.batteryMeters[index].parentElement.setAttribute("aria-valuenow", String(displayedPercent));
+      ui.batteryMeters[index].parentElement.setAttribute("aria-valuetext", `${displayedPercent}% charge`);
+      ui.batteryStatus[index].textContent = status;
+      ui.batteryCards[index].classList.toggle("battery-low", severity === 1);
+      ui.batteryCards[index].classList.toggle("battery-critical", severity === 2);
+      ui.batteryCards[index].classList.toggle("battery-empty", severity === 3);
+      ui.batteryCards[index].classList.toggle("charging", charging);
+      ui.batteryIndicators[index].classList.toggle("low", severity === 1);
+      ui.batteryIndicators[index].classList.toggle("critical", severity >= 2);
+      ui.batteryIndicators[index].classList.toggle("charging", charging);
+      ui.batteryIndicators[index].classList.toggle("online", online && severity === 0);
+
+      const batteryControl = ui.batteryControls[index];
+      batteryControl.textContent = online ? "ONLINE ↗" : severity === 3 ? "DEPLETED" : "OFFLINE ↗";
+      batteryControl.setAttribute("aria-pressed", String(online));
+      batteryControl.setAttribute(
+        "aria-label",
+        `Turn battery 0${index + 1} ${online ? "off" : "on"}; charge ${displayedPercent}%`
+      );
+      batteryControl.disabled = !online && severity === 3;
+
+      const chargeButton = ui.batteryChargeButtons[index];
+      chargeButton.textContent = charging ? "STOP CHARGE" : "CHARGE ↗";
+      chargeButton.setAttribute("aria-pressed", String(charging));
+      chargeButton.setAttribute(
+        "aria-label",
+        `${charging ? "Stop charging" : "Charge"} battery 0${index + 1}`
+      );
+      chargeButton.disabled = !charging && percent >= 100;
+    }
+  }
+
+  function updateBatterySystemHud() {
+    const levelOne = getBatteryPercent(0);
+    const levelTwo = getBatteryPercent(1);
+    const sourceLabels = ["DUAL · AUTO BALANCE", "BATTERY 01 PRIORITY", "BATTERY 02 PRIORITY"];
+    const totalAvailability = state.electrical.supplyAvailable ? Math.min(levelOne, levelTwo) : 0;
+    const imbalance = Math.round(Math.abs(levelOne - levelTwo));
+
+    ui.powerSource.textContent = sourceLabels[state.batterySourceMode];
+    ui.powerAvailability.textContent = `${Math.floor(totalAvailability)}%`;
+    ui.batteryBalance.textContent = imbalance < 5
+      ? "BALANCED"
+      : `UNBALANCED · ${imbalance}%`;
+    ui.batteryBalance.classList.toggle("warning", imbalance >= 15);
+    ui.powerSourceControl.setAttribute(
+      "aria-label",
+      `Power priority: ${sourceLabels[state.batterySourceMode]}. Switch source mode`
+    );
+  }
+
+  function getBatteryLoadShare(index) {
+    if (state.batterySourceMode === 1) return index === 0 ? 0.8 : 0.2;
+    if (state.batterySourceMode === 2) return index === 1 ? 0.8 : 0.2;
+
+    const levelOne = getBatteryPercent(0);
+    const levelTwo = getBatteryPercent(1);
+    if (Math.abs(levelOne - levelTwo) < 5) return 0.5;
+    const fullerBattery = levelOne > levelTwo ? 0 : 1;
+    return index === fullerBattery ? 0.7 : 0.3;
+  }
+
+  function updateBatterySystem(delta) {
+    const currentFlowing = isCurrentFlowing();
+    const rpm = state.rotorRpm;
+    const drainRate = currentFlowing
+      ? 0.14 + rpm / 120 * 0.24 + Math.max(0, rpm - 120) / 60 * 0.24
+      : 0;
+    const completedCharges = [];
+
+    for (let index = 0; index < state.batteryEnergy.length; index += 1) {
+      const capacity = state.batteryCapacity[index];
+      const load = currentFlowing ? drainRate * getBatteryLoadShare(index) : 0;
+      let energy = state.batteryEnergy[index] + (state.batteryCharging[index] ? batteryChargeRate * delta : 0);
+      energy -= load * delta;
+      energy = Math.max(0, Math.min(capacity, energy));
+
+      if (state.batteryCharging[index] && energy >= capacity) {
+        state.batteryCharging[index] = false;
+        completedCharges.push(`BATTERY 0${index + 1} CHARGE COMPLETE`);
+      }
+      if (energy <= 0 && state.batteries[index]) {
+        state.batteries[index] = false;
+      }
+      state.batteryEnergy[index] = energy;
     }
 
+    updateBatteryWarnings();
+    if (completedCharges.length) notify(completedCharges.join(" · "));
+
+    state.batteryHudTimer += delta;
+    if (state.batteryHudTimer >= 0.1) {
+      state.batteryHudTimer %= 0.1;
+      updateBatteryHud();
+      updateBatterySystemHud();
+    }
+  }
+
+  function updateHud() {
+    updateBatteryHud();
+    updateBatterySystemHud();
     updateElectricalHud();
     const active = isCurrentFlowing();
     ui.gameStatusRing.classList.toggle("active", state.phase === "playing");
@@ -1428,6 +1620,36 @@
     }
   }
 
+  function toggleBatteryCharging(index) {
+    if (state.phase !== "playing") return;
+    if (state.batteryCharging[index]) {
+      state.batteryCharging[index] = false;
+      updateBatteryHud();
+      notify(`BATTERY 0${index + 1} CHARGING STOPPED`);
+      return;
+    }
+    if (state.batteryEnergy[index] >= state.batteryCapacity[index]) {
+      notify(`BATTERY 0${index + 1} ALREADY FULL`);
+      return;
+    }
+    state.batteryCharging[index] = true;
+    updateBatteryHud();
+    notify(`BATTERY 0${index + 1} CHARGING · ${batteryChargeRate}%/S`);
+  }
+
+  function cycleBatterySource() {
+    if (state.phase !== "playing") return;
+    state.batterySourceMode = (state.batterySourceMode + 1) % 3;
+    updateBatterySystemHud();
+    const sourceLabels = ["AUTO BALANCE", "BATTERY 01 PRIORITY", "BATTERY 02 PRIORITY"];
+    notify(`POWER SOURCE · ${sourceLabels[state.batterySourceMode]}`);
+  }
+
+  function chargeLowestBattery() {
+    const index = getBatteryPercent(0) <= getBatteryPercent(1) ? 0 : 1;
+    toggleBatteryCharging(index);
+  }
+
   function interactWithTarget(target) {
     if (!target) {
       notify("NO MACHINERY IN RANGE");
@@ -1458,6 +1680,10 @@
   }
 
   function toggleBattery(index) {
+    if (!state.batteries[index] && state.batteryEnergy[index] <= 0) {
+      notify(`BATTERY 0${index + 1} DEPLETED · CHARGE FIRST`);
+      return;
+    }
     const wasFlowing = state.electrical.flowing;
     state.batteries[index] = !state.batteries[index];
     syncElectricalSystem();
@@ -1495,6 +1721,11 @@
   function restartGame() {
     state.phase = "playing";
     state.batteries = [true, true];
+    state.batteryEnergy = state.batteryCapacity.slice();
+    state.batteryCharging = [false, false];
+    state.batterySourceMode = 0;
+    state.batteryWarningStates = [0, 0];
+    state.batteryHudTimer = 0;
     state.current = false;
     state.electrical.flowOffset = 0;
     state.rotorAngle = 0;
@@ -1529,7 +1760,14 @@
     updatePlayer(delta);
     if (state.phase === "playing") {
       updateBrushMotion(delta);
+      const previousSupply = state.electrical.supplyAvailable;
+      const previousCurrent = state.electrical.flowing;
+      updateBatterySystem(delta);
       syncElectricalSystem(delta);
+      if (previousSupply !== state.electrical.supplyAvailable ||
+        previousCurrent !== state.electrical.flowing) {
+        updateHud();
+      }
       const targetRpm = isCurrentFlowing() ? state.rotorTargetRpm : 0;
       const response = targetRpm > state.rotorRpm ? 2.4 : 5.2;
       state.rotorRpm += (targetRpm - state.rotorRpm) * (1 - Math.exp(-response * delta));
@@ -1582,6 +1820,10 @@
   ui.restart.addEventListener("click", restartGame);
   ui.batteryOne.addEventListener("click", () => toggleBattery(0));
   ui.batteryTwo.addEventListener("click", () => toggleBattery(1));
+  ui.batteryChargeButtons.forEach((button, index) => {
+    button.addEventListener("click", () => toggleBatteryCharging(index));
+  });
+  ui.powerSourceControl.addEventListener("click", cycleBatterySource);
   ui.current.addEventListener("click", () => setCurrent(!state.current));
   ui.brushCounterclockwise.addEventListener("click", () => rotateSelectedBrush(-1));
   ui.brushClockwise.addEventListener("click", () => rotateSelectedBrush(1));
@@ -1599,6 +1841,10 @@
       pauseGame();
     } else if (key === "r") {
       restartGame();
+    } else if (key === "c" && state.phase === "playing") {
+      chargeLowestBattery();
+    } else if (key === "x" && state.phase === "playing") {
+      cycleBatterySource();
     } else if (key === "t" && state.phase === "playing") {
       cycleRotorComponent();
     } else if ((key === "+" || key === "=") && state.phase === "playing") {
