@@ -74,9 +74,20 @@
         </article>
         <article class="telemetry-card status-card rotor-card">
           <span class="telemetry-label">ROTOR STATUS</span>
-          <div class="state-value"><span id="rotor-indicator" class="state-light"></span><b id="rotor-value">IDLE</b></div>
-          <div class="state-caption">Commutator assembly</div>
-          <span class="telemetry-footnote">RPM <b id="rotor-rpm">000</b></span>
+          <div class="state-value"><span id="rotor-indicator" class="state-light"></span><b id="rotor-value">STOPPED</b></div>
+          <div class="state-caption" id="rotor-power-status">POWER · STANDBY</div>
+          <div class="rotor-speed-row">
+            <span class="rotor-current-speed">RPM <b id="rotor-rpm">000</b></span>
+            <span id="rotor-direction">↻ CLOCKWISE</span>
+            <div class="rotor-speed-controls" role="group" aria-label="Rotor target speed">
+              <button id="rotor-speed-down" type="button" aria-label="Decrease rotor target speed">−</button>
+              <span>SET <b id="rotor-target-rpm">120</b></span>
+              <button id="rotor-speed-up" type="button" aria-label="Increase rotor target speed">+</button>
+            </div>
+          </div>
+          <div class="rotor-speed-meter" role="meter" aria-label="Rotor speed" aria-valuemin="0" aria-valuemax="180" aria-valuenow="0">
+            <i id="rotor-speed-meter"></i>
+          </div>
           <div class="brush-readout" aria-label="Brush contact positions">
             <span>BRUSH 01 <b id="brush-one-position">12 O'CLOCK</b></span>
             <span>BRUSH 02 <b id="brush-two-position">6 O'CLOCK</b></span>
@@ -84,6 +95,7 @@
           <div class="connection-readout">
             <i id="connection-indicator"></i>
             <b id="connection-value">CONTACTS ALIGNED</b>
+            <span id="rotor-mechanical-status">DRIVE · LINKED</span>
           </div>
           <div class="contact-counts">
             <span>ACTIVE <b id="active-contact-count">02</b></span>
@@ -97,6 +109,9 @@
             <button id="brush-counterclockwise" type="button" aria-label="Rotate selected brush counterclockwise" disabled>↶ CCW</button>
             <span id="selected-brush-value">SELECT CONTACT</span>
             <button id="brush-clockwise" type="button" aria-label="Rotate selected brush clockwise" disabled>CW ↷</button>
+          </div>
+          <div class="rotor-inspection" id="rotor-inspection" role="status" aria-live="polite">
+            CLICK A ROTATING PART · T CYCLE
           </div>
         </article>
       </section>

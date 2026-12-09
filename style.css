@@ -106,7 +106,18 @@ button { color: inherit; }
 .circuit-status.warning { color: #f1ae7d; }
 .telemetry-footnote { margin-top: auto; padding-top: 9px; color: #6f888e; font: 8px var(--mono); letter-spacing: .08em; }
 .telemetry-footnote b { margin-left: 5px; color: #d1e9e7; font-weight: 400; }
-.rotor-card { min-height: 208px; }
+.rotor-card { min-height: 224px; }
+.state-caption.active { color: var(--cyan); }
+.state-caption.warning { color: #f1ae7d; }
+.rotor-speed-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 6px; color: #82a2a7; font: 6px var(--mono); letter-spacing: .03em; white-space: nowrap; }
+.rotor-current-speed { color: #6f888e; }
+.rotor-current-speed b, .rotor-speed-controls b { color: #d1e9e7; font-weight: 400; }
+.rotor-speed-controls { display: flex; align-items: center; gap: 3px; }
+.rotor-speed-controls button { width: 17px; height: 17px; padding: 0; border: 1px solid #9dcac42b; background: #081b27d9; color: #b3cccd; cursor: pointer; font: 10px var(--mono); line-height: 1; }
+.rotor-speed-controls button:hover:not(:disabled) { border-color: #62e5e277; color: var(--cyan); }
+.rotor-speed-controls button:disabled { opacity: .4; cursor: not-allowed; }
+.rotor-speed-meter { width: 100%; height: 2px; margin-top: 4px; background: #24404a; }
+.rotor-speed-meter i { display: block; width: 0; height: 100%; background: var(--cyan); box-shadow: 0 0 8px #62e5e277; transition: width .12s linear; }
 .brush-readout { display: grid; gap: 4px; margin-top: 8px; color: #718b91; font: 7px var(--mono); letter-spacing: .04em; }
 .brush-readout span { display: flex; justify-content: space-between; gap: 5px; }
 .brush-readout b { color: #c3d9d8; font-weight: 400; }
@@ -115,6 +126,9 @@ button { color: inherit; }
 .connection-readout > i.active { border-color: var(--cyan); background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .connection-readout > i.warning { border-color: #f1ae7d; background: #f1ae7d; box-shadow: 0 0 8px #f1ae7d88; }
 .connection-readout > b { font-weight: 400; }
+.connection-readout > span { margin-left: auto; color: #7e989b; font: 6px var(--mono); white-space: nowrap; }
+.connection-readout > span.active { color: var(--cyan); }
+.connection-readout > span.warning { color: #f1ae7d; }
 .contact-counts { display: flex; justify-content: space-between; gap: 5px; margin-top: 6px; color: #718b91; font: 6px var(--mono); letter-spacing: .04em; }
 .contact-counts b { color: #c3d9d8; font-weight: 400; }
 .selected-brush-readout { display: flex; justify-content: space-between; gap: 5px; margin-top: 5px; color: #82a2a7; font: 6px var(--mono); letter-spacing: .03em; }
@@ -124,6 +138,8 @@ button { color: inherit; }
 .brush-controls button:hover:not(:disabled) { border-color: #62e5e277; color: var(--cyan); }
 .brush-controls button:disabled { opacity: .4; cursor: not-allowed; }
 .brush-controls span { overflow: hidden; color: #82a2a7; font: 6px var(--mono); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.rotor-inspection { overflow: hidden; width: 100%; margin-top: 6px; color: #718b91; font: 6px var(--mono); letter-spacing: .03em; text-overflow: ellipsis; white-space: nowrap; }
+.rotor-inspection.selected { color: var(--cyan); }
 
 .scene-label { align-self: flex-start; display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; color: #a4c4c6; font: 8px var(--mono); letter-spacing: .12em; }
 .scene-location { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
@@ -184,7 +200,7 @@ button { color: inherit; }
 @media (min-width: 1200px) and (min-height: 760px) {
   .telemetry-card { min-height: 138px; padding: 19px 20px 14px; }
   .telemetry-value b { font-size: 26px; }
-  .rotor-card { min-height: 220px; }
+  .rotor-card { min-height: 236px; }
 }
 
 @media (max-width: 760px) {
@@ -194,7 +210,7 @@ button { color: inherit; }
   .mission-strip { margin-top: 30px; margin-bottom: 17px; }
   .telemetry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .telemetry-card { min-height: 111px; padding: 12px 13px 9px; }
-  .rotor-card { min-height: 197px; }
+  .rotor-card { min-height: 213px; }
   .telemetry-label { font-size: 7px; }
   .telemetry-value b { font-size: 20px; }
   .state-value { margin-top: 9px; }

@@ -51,6 +51,14 @@
     rotorIndicator: document.getElementById("rotor-indicator"),
     rotorValue: document.getElementById("rotor-value"),
     rotorRpm: document.getElementById("rotor-rpm"),
+    rotorTargetRpm: document.getElementById("rotor-target-rpm"),
+    rotorDirection: document.getElementById("rotor-direction"),
+    rotorSpeedMeter: document.getElementById("rotor-speed-meter"),
+    rotorPowerStatus: document.getElementById("rotor-power-status"),
+    rotorMechanicalStatus: document.getElementById("rotor-mechanical-status"),
+    rotorInspection: document.getElementById("rotor-inspection"),
+    rotorSpeedDown: document.getElementById("rotor-speed-down"),
+    rotorSpeedUp: document.getElementById("rotor-speed-up"),
     gameStatus: document.getElementById("game-status"),
     gameStatusRing: document.getElementById("game-status-ring"),
     playerPositionX: document.getElementById("player-position-x"),
@@ -79,6 +87,8 @@
     },
     rotorAngle: 0,
     rotorRpm: 0,
+    rotorTargetRpm: 120,
+    selectedRotorComponent: null,
     brushes: [
       { position: initialBrushPositions[0], angle: 0, targetAngle: 0, connected: false, moving: false, pulse: 0 },
       { position: initialBrushPositions[1], angle: Math.PI / 2, targetAngle: Math.PI / 2, connected: true, moving: false, pulse: 0 }
@@ -118,7 +128,10 @@
     batteryOne: "BATTERY 01",
     batteryTwo: "BATTERY 02",
     brushOne: "BRUSH CONTACT 01",
-    brushTwo: "BRUSH CONTACT 02"
+    brushTwo: "BRUSH CONTACT 02",
+    rotor: "MAIN ROTOR",
+    gearOne: "DRIVE GEAR 01",
+    gearTwo: "DRIVE GEAR 02"
   };
   const connectorPoints = [[-89, -68], [89, -68], [-132, 1], [132, 1]];
   const brushPositions = [
@@ -555,6 +568,160 @@
     context.restore();
   }
 
+  function drawRotorGear(x, y, radius, angle, toothCount, innerRadius, highlighted, active) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(angle);
+    context.beginPath();
+    const steps = toothCount * 4;
+    for (let index = 0; index < steps; index += 1) {
+      const toothRadius = index % 4 < 2 ? radius : radius - 2.5;
+      const toothAngle = index * Math.PI * 2 / steps;
+      const px = Math.cos(toothAngle) * toothRadius;
+      const py = Math.sin(toothAngle) * toothRadius;
+      if (index === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    }
+    context.closePath();
+    context.fillStyle = active ? "#36575d" : "#34464d";
+    context.strokeStyle = highlighted ? "#a4fff2" : active ? "#79e8df" : "#91a5a2";
+    context.lineWidth = highlighted ? 1.8 : 1.2;
+    context.shadowBlur = highlighted ? 11 : active ? 5 : 0;
+    context.shadowColor = "#62e5e2";
+    context.fill();
+    context.stroke();
+    context.shadowBlur = 0;
+
+    context.fillStyle = "#10212a";
+    context.beginPath();
+    context.arc(0, 0, innerRadius, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#809a9a";
+    context.lineWidth = 0.8;
+    context.stroke();
+    for (let pocket = 0; pocket < 4; pocket += 1) {
+      const pocketAngle = pocket * Math.PI / 2;
+      context.fillStyle = "#07151d";
+      context.beginPath();
+      context.arc(
+        Math.cos(pocketAngle) * innerRadius * 0.67,
+        Math.sin(pocketAngle) * innerRadius * 0.67,
+        Math.max(1, innerRadius * 0.16),
+        0,
+        Math.PI * 2
+      );
+      context.fill();
+    }
+    context.fillStyle = "#263b44";
+    context.beginPath();
+    context.arc(0, 0, Math.max(2.5, innerRadius * 0.38), 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = highlighted ? "#baf8f0" : "#a2b7b2";
+    context.lineWidth = 0.8;
+    context.stroke();
+    if (highlighted) {
+      context.strokeStyle = "#8ff2e899";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.arc(0, 0, radius + 4, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawRotorMechanism(active) {
+    context.save();
+    context.translate(0, -2);
+
+    context.strokeStyle = "#4a646b";
+    context.lineWidth = 5;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(-62, 20);
+    context.moveTo(0, 0);
+    context.lineTo(62, 20);
+    context.stroke();
+    context.strokeStyle = active ? "#75e9e1" : "#819698";
+    context.lineWidth = 1.3;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(-62, 20);
+    context.moveTo(0, 0);
+    context.lineTo(62, 20);
+    context.stroke();
+
+    context.strokeStyle = active ? "#89ede4" : "#71868b";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(0, 0, 54, 0, Math.PI * 2);
+    context.stroke();
+    context.strokeStyle = "#d1e3dc66";
+    context.lineWidth = 0.8;
+    context.beginPath();
+    context.arc(0, 0, 51, -Math.PI * 0.8, -Math.PI * 0.15);
+    context.stroke();
+
+    drawRotorGear(
+      0, 0, 48, state.rotorAngle, 16, 31,
+      isTargetHighlighted("rotor"), active
+    );
+    context.save();
+    context.rotate(state.rotorAngle);
+    context.fillStyle = "#263b44";
+    for (let blade = 0; blade < 4; blade += 1) {
+      context.save();
+      context.rotate(blade * Math.PI / 2);
+      context.beginPath();
+      context.roundRect(-7, -47, 14, 42, 4);
+      context.fill();
+      context.strokeStyle = active ? "#95f2e8" : "#71878a";
+      context.lineWidth = 1.5;
+      context.stroke();
+      context.restore();
+    }
+    context.strokeStyle = active ? "#b8fff3" : "#9eafaa";
+    context.lineWidth = 1.2;
+    context.beginPath();
+    context.arc(0, 0, 43, -Math.PI * 0.8, -Math.PI * 0.15);
+    context.stroke();
+    context.restore();
+
+    const gearAngle = -state.rotorAngle * (48 / 18);
+    drawRotorGear(
+      -62, 20, 18, gearAngle, 10, 7,
+      isTargetHighlighted("gearOne"), active
+    );
+    drawRotorGear(
+      62, 20, 18, gearAngle, 10, 7,
+      isTargetHighlighted("gearTwo"), active
+    );
+
+    const highlightedRotor = isTargetHighlighted("rotor");
+    context.fillStyle = "#07131c";
+    context.strokeStyle = active ? "#75e9e1" : "#769095";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(0, 0, 15, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.fillStyle = active ? "#74f0e5" : "#82979a";
+    context.shadowBlur = active ? 13 : 0;
+    context.shadowColor = "#62e5e2";
+    context.beginPath();
+    context.arc(0, 0, 4, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
+    if (highlightedRotor) {
+      context.strokeStyle = "#a4fff2";
+      context.lineWidth = 1.2;
+      context.beginPath();
+      context.arc(0, 0, 21, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.restore();
+  }
+
   function drawBattery(x, y, number, online, highlighted) {
     context.save();
     context.translate(x, y);
@@ -592,7 +759,9 @@
     const electrical = state.electrical;
     const active = isCurrentFlowing();
     const warning = electrical.incorrectConnection || !electrical.contactsConnected;
-    const vibration = active ? Math.sin(performance.now() * 0.048) * 0.45 : 0;
+    const vibration = state.rotorRpm > 2
+      ? Math.sin(performance.now() * 0.048) * Math.min(0.45, state.rotorRpm / 260)
+      : 0;
     context.save();
     context.translate(x, y + vibration);
     context.scale(scale, scale);
@@ -628,44 +797,8 @@
     context.font = "9px monospace";
     context.fillText("NAUTILUS / ROTOR ASSEMBLY", 0, -71);
 
-    context.save();
-    context.translate(0, -2);
-    context.rotate(state.rotorAngle);
-    context.strokeStyle = active ? "#65e4df" : "#587078";
-    context.lineWidth = 5;
-    context.shadowBlur = active ? 12 : 0;
-    context.shadowColor = "#62e5e2";
-    context.beginPath();
-    context.arc(0, 0, 48, 0, Math.PI * 2);
-    context.stroke();
-    context.fillStyle = "#263b44";
-    for (let blade = 0; blade < 4; blade += 1) {
-      context.rotate(Math.PI / 2);
-      context.beginPath();
-      context.roundRect(-7, -47, 14, 42, 4);
-      context.fill();
-      context.strokeStyle = active ? "#95f2e8" : "#587078";
-      context.lineWidth = 1.5;
-      context.stroke();
-    }
-    context.restore();
-
+    drawRotorMechanism(active);
     drawBrushContacts(performance.now() / 1000);
-
-    context.fillStyle = "#07131c";
-    context.strokeStyle = active ? "#75e9e1" : "#769095";
-    context.lineWidth = 2;
-    context.beginPath();
-    context.arc(0, -2, 15, 0, Math.PI * 2);
-    context.fill();
-    context.stroke();
-    context.fillStyle = active ? "#74f0e5" : "#82979a";
-    context.shadowBlur = active ? 13 : 0;
-    context.shadowColor = "#62e5e2";
-    context.beginPath();
-    context.arc(0, -2, 4, 0, Math.PI * 2);
-    context.fill();
-    context.shadowBlur = 0;
 
     context.fillStyle = "#0b1a22";
     context.strokeStyle = active ? "#62e5e2" : "#71878a";
@@ -747,7 +880,8 @@
   }
 
   function targetRadius(target) {
-    return target === "commutator" || target === "brushOne" || target === "brushTwo" ? 116 : 64;
+    return target === "commutator" || target === "brushOne" || target === "brushTwo" ||
+      target === "rotor" || target === "gearOne" || target === "gearTwo" ? 116 : 64;
   }
 
   function isPlayerNear(target) {
@@ -780,6 +914,13 @@
       const dy = localY - (brushPoints[index].y - 2);
       if (dx * dx + dy * dy <= 13 * 13) return index === 0 ? "brushOne" : "brushTwo";
     }
+    const gearY = localY + 2 - 20;
+    const gearOneX = localX + 62;
+    const gearTwoX = localX - 62;
+    if (gearOneX * gearOneX + gearY * gearY <= 18 * 18) return "gearOne";
+    if (gearTwoX * gearTwoX + gearY * gearY <= 18 * 18) return "gearTwo";
+    const rotorY = localY + 2;
+    if (localX * localX + rotorY * rotorY <= 48 * 48) return "rotor";
     if (Math.abs(localX + 210) <= 35 && Math.abs(localY) <= 48) return "batteryOne";
     if (Math.abs(localX - 210) <= 35 && Math.abs(localY) <= 48) return "batteryTwo";
     if (Math.abs(localX) <= 113 && Math.abs(localY) <= 101) return "commutator";
@@ -953,9 +1094,68 @@
 
   function updateRotorReadout() {
     const rpm = Math.round(state.rotorRpm);
+    const rotating = rpm > 2;
     ui.rotorRpm.textContent = String(rpm).padStart(3, "0");
-    ui.rotorValue.textContent = rpm > 2 && !isCurrentFlowing() ? "COASTING" : isCurrentFlowing() ? "ENGAGED" : "IDLE";
+    ui.rotorTargetRpm.textContent = String(state.rotorTargetRpm).padStart(3, "0");
+    ui.rotorDirection.textContent = "↻ CLOCKWISE";
+    ui.rotorSpeedMeter.style.width = `${Math.min(100, state.rotorRpm / 180 * 100)}%`;
+    ui.rotorSpeedMeter.parentElement.setAttribute("aria-valuenow", String(rpm));
+    ui.rotorSpeedMeter.parentElement.setAttribute("aria-valuetext", `${rpm} RPM`);
+    ui.rotorValue.textContent = isCurrentFlowing()
+      ? "RUNNING"
+      : rotating ? "COASTING" : "STOPPED";
     ui.rotorIndicator.classList.toggle("active", isCurrentFlowing());
+    ui.rotorIndicator.classList.toggle("warning", rotating && !isCurrentFlowing());
+    ui.rotorPowerStatus.textContent = isCurrentFlowing()
+      ? "POWER · DC ACTIVE"
+      : state.current ? "POWER · INTERRUPTED" : "POWER · STANDBY";
+    ui.rotorPowerStatus.classList.toggle("active", isCurrentFlowing());
+    ui.rotorPowerStatus.classList.toggle("warning", state.current && !isCurrentFlowing());
+    ui.rotorMechanicalStatus.textContent = isCurrentFlowing()
+      ? "DRIVE · ENGAGED"
+      : rotating ? "DRIVE · COASTING" : "DRIVE · LINKED";
+    ui.rotorMechanicalStatus.classList.toggle("active", isCurrentFlowing());
+    ui.rotorMechanicalStatus.classList.toggle("warning", rotating && !isCurrentFlowing());
+
+    const inspection = state.selectedRotorComponent === "rotor"
+      ? "MAIN ROTOR · 4 VANES · SHAFT DRIVE · CW"
+      : state.selectedRotorComponent === "gearOne"
+        ? "GEAR 01 · 2.67:1 · COUNTERCLOCKWISE"
+        : state.selectedRotorComponent === "gearTwo"
+          ? "GEAR 02 · 2.67:1 · COUNTERCLOCKWISE"
+          : "CLICK A ROTATING PART · T CYCLE";
+    ui.rotorInspection.textContent = inspection;
+    ui.rotorInspection.classList.toggle("selected", state.selectedRotorComponent !== null);
+    ui.rotorSpeedDown.disabled = state.rotorTargetRpm <= 30;
+    ui.rotorSpeedUp.disabled = state.rotorTargetRpm >= 180;
+  }
+
+  function adjustRotorTarget(direction) {
+    if (state.phase !== "playing") return;
+    const nextTarget = Math.max(30, Math.min(180, state.rotorTargetRpm + direction * 15));
+    if (nextTarget === state.rotorTargetRpm) {
+      notify(nextTarget === 180 ? "ROTOR SPEED LIMIT · 180 RPM" : "ROTOR SPEED LIMIT · 030 RPM");
+      return;
+    }
+    state.rotorTargetRpm = nextTarget;
+    updateRotorReadout();
+    notify(`ROTOR SPEED SET · ${String(nextTarget).padStart(3, "0")} RPM`);
+  }
+
+  function selectRotorComponent(target) {
+    if (state.phase !== "playing") return;
+    state.selectedRotorComponent = target;
+    state.selectedBrush = null;
+    state.selectedTarget = target;
+    updateInteractionHud();
+    updateBrushControls();
+    notify(`${targetNames[target]} SELECTED`);
+  }
+
+  function cycleRotorComponent() {
+    const components = ["rotor", "gearOne", "gearTwo"];
+    const currentIndex = components.indexOf(state.selectedRotorComponent);
+    selectRotorComponent(components[(currentIndex + 1) % components.length]);
   }
 
   function updatePositionReadout() {
@@ -1069,6 +1269,7 @@
 
   function selectBrush(index) {
     if (state.phase !== "playing") return;
+    state.selectedRotorComponent = null;
     state.selectedBrush = index;
     state.selectedTarget = index === 0 ? "brushOne" : "brushTwo";
     updateInteractionHud();
@@ -1236,7 +1437,12 @@
       selectBrush(target === "brushOne" ? 0 : 1);
       return;
     }
+    if (target === "rotor" || target === "gearOne" || target === "gearTwo") {
+      selectRotorComponent(target);
+      return;
+    }
     state.selectedBrush = null;
+    state.selectedRotorComponent = null;
     state.selectedTarget = target;
     if (!isPlayerNear(target)) {
       updateInteractionHud();
@@ -1293,6 +1499,8 @@
     state.electrical.flowOffset = 0;
     state.rotorAngle = 0;
     state.rotorRpm = 0;
+    state.rotorTargetRpm = 120;
+    state.selectedRotorComponent = null;
     resetBrushContacts();
     state.selectedBrush = null;
     state.keys.clear();
@@ -1322,8 +1530,8 @@
     if (state.phase === "playing") {
       updateBrushMotion(delta);
       syncElectricalSystem(delta);
-      const targetRpm = isCurrentFlowing() ? 120 : 0;
-      const response = targetRpm > state.rotorRpm ? 2.8 : 4.5;
+      const targetRpm = isCurrentFlowing() ? state.rotorTargetRpm : 0;
+      const response = targetRpm > state.rotorRpm ? 2.4 : 5.2;
       state.rotorRpm += (targetRpm - state.rotorRpm) * (1 - Math.exp(-response * delta));
       state.rotorAngle = (state.rotorAngle + state.rotorRpm * (Math.PI * 2 / 60) * delta) % (Math.PI * 2);
       updateContactSparks(delta);
@@ -1361,6 +1569,7 @@
     } else {
       state.selectedTarget = null;
       state.selectedBrush = null;
+      state.selectedRotorComponent = null;
       updateInteractionHud();
       updateBrushControls();
     }
@@ -1376,6 +1585,8 @@
   ui.current.addEventListener("click", () => setCurrent(!state.current));
   ui.brushCounterclockwise.addEventListener("click", () => rotateSelectedBrush(-1));
   ui.brushClockwise.addEventListener("click", () => rotateSelectedBrush(1));
+  ui.rotorSpeedDown.addEventListener("click", () => adjustRotorTarget(-1));
+  ui.rotorSpeedUp.addEventListener("click", () => adjustRotorTarget(1));
 
   window.addEventListener("keydown", (event) => {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -1388,6 +1599,12 @@
       pauseGame();
     } else if (key === "r") {
       restartGame();
+    } else if (key === "t" && state.phase === "playing") {
+      cycleRotorComponent();
+    } else if ((key === "+" || key === "=") && state.phase === "playing") {
+      adjustRotorTarget(1);
+    } else if (key === "-" && state.phase === "playing") {
+      adjustRotorTarget(-1);
     } else if (key === "tab" && state.phase === "playing") {
       event.preventDefault();
       selectBrush(state.selectedBrush === null ? 0 : (state.selectedBrush + 1) % state.brushes.length);
