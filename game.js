@@ -29,6 +29,10 @@
       document.getElementById("battery-one-value"),
       document.getElementById("battery-two-value")
     ],
+    batteryDetails: [
+      document.getElementById("battery-one-detail"),
+      document.getElementById("battery-two-detail")
+    ],
     batteryMeters: [
       document.getElementById("battery-one-meter"),
       document.getElementById("battery-two-meter")
@@ -49,6 +53,12 @@
     powerSourceControl: document.getElementById("power-source-control"),
     powerAvailability: document.getElementById("total-power-availability"),
     batteryBalance: document.getElementById("battery-balance-status"),
+    powerConsumptionRate: document.getElementById("power-consumption-rate"),
+    powerConsumptionMode: document.getElementById("power-consumption-mode"),
+    energyEfficiency: document.getElementById("energy-efficiency-status"),
+    activeBatterySupply: document.getElementById("active-battery-supply"),
+    totalRechargeRate: document.getElementById("total-recharge-rate"),
+    rechargeSourceStatus: document.getElementById("recharge-source-status"),
     current: document.getElementById("current-control"),
     currentControlLabel: document.getElementById("current-control-label"),
     currentDirection: document.getElementById("current-direction"),
@@ -107,6 +117,16 @@
     batterySourceMode: 0,
     batteryWarningStates: [0, 0],
     batteryHudTimer: 0,
+    batteryStats: {
+      drainRate: 0,
+      rechargeRate: 0,
+      energySpent: 0,
+      usefulEnergy: 0,
+      efficiency: 100,
+      mode: "IDLE · NO DRAW"
+    },
+    highDrainWarning: false,
+    rapidDrainWarning: false,
     current: false,
     electrical: {
       flowOffset: 0,
@@ -764,6 +784,23 @@
     return state.batteryCapacity[index] > 0
       ? state.batteryEnergy[index] / state.batteryCapacity[index] * 100
       : 0;
+  }
+
+  function isBatteryAvailable(index) {
+    return state.batteries[index] && state.batteryEnergy[index] > 0;
+  }
+
+  function formatRechargeTime(seconds) {
+    const totalSeconds = Math.ceil(seconds);
+    const minutes = Math.floor(totalSeconds / 60);
+    const remainingSeconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+  }
+
+  function getNetRechargeRate(index) {
+    if (!state.batteryCharging[index]) return 0;
+    const batteryLoad = state.batteryStats.drainRate * getBatteryLoadShare(index);
+    return Math.max(0, batteryChargeRate - batteryLoad);
   }
 
   function drawBattery(x, y, number, online, highlighted, percent, charging) {
@@ -1466,9 +1503,10 @@
         : percent >= 100 ? 100 : Math.max(1, Math.min(99, Math.round(percent)));
       const online = state.batteries[index];
       const charging = state.batteryCharging[index];
+      const chargerAvailable = state.phase === "playing";
       const severity = getBatterySeverity(percent);
       const status = charging
-        ? `CHARGING · ${displayedPercent}%`
+        ? chargerAvailable ? `CHARGING · ${displayedPercent}%` : `CHARGE PAUSED · ${displayedPercent}%`
         : severity === 3
           ? "DEPLETED"
           : severity === 2
@@ -1490,11 +1528,30 @@
       ui.batteryCards[index].classList.toggle("battery-low", severity === 1);
       ui.batteryCards[index].classList.toggle("battery-critical", severity === 2);
       ui.batteryCards[index].classList.toggle("battery-empty", severity === 3);
-      ui.batteryCards[index].classList.toggle("charging", charging);
+      ui.batteryCards[index].classList.toggle("charging", charging && chargerAvailable);
+      ui.batteryCards[index].classList.toggle("charge-paused", charging && !chargerAvailable);
+      ui.batteryCards[index].classList.toggle(
+        "powering",
+        state.phase === "playing" && isBatteryAvailable(index) && state.batteryStats.drainRate > 0
+      );
       ui.batteryIndicators[index].classList.toggle("low", severity === 1);
       ui.batteryIndicators[index].classList.toggle("critical", severity >= 2);
-      ui.batteryIndicators[index].classList.toggle("charging", charging);
+      ui.batteryIndicators[index].classList.toggle("charging", charging && chargerAvailable);
       ui.batteryIndicators[index].classList.toggle("online", online && severity === 0);
+
+      const netRechargeRate = charging ? getNetRechargeRate(index) : batteryChargeRate;
+      const remainingCharge = Math.max(0, state.batteryCapacity[index] - state.batteryEnergy[index]);
+      const rechargeDetails = charging
+        ? chargerAvailable
+          ? netRechargeRate > 0
+            ? `+${netRechargeRate.toFixed(1)}%/S · ETA ${formatRechargeTime(remainingCharge / netRechargeRate)}`
+            : "LOAD TOO HIGH · REDUCE POWER"
+          : `PAUSED · ETA ${formatRechargeTime(remainingCharge / batteryChargeRate)}`
+        : percent >= 100
+          ? "FULL · CHARGER READY"
+          : chargerAvailable ? `CHARGER READY · +${batteryChargeRate.toFixed(1)}%/S` : "CHARGER OFFLINE";
+      ui.batteryDetails[index].textContent = rechargeDetails;
+      ui.batteryDetails[index].setAttribute("aria-live", charging ? "polite" : "off");
 
       const batteryControl = ui.batteryControls[index];
       batteryControl.textContent = online ? "ONLINE ↗" : severity === 3 ? "DEPLETED" : "OFFLINE ↗";
@@ -1512,7 +1569,7 @@
         "aria-label",
         `${charging ? "Stop charging" : "Charge"} battery 0${index + 1}`
       );
-      chargeButton.disabled = !charging && percent >= 100;
+      chargeButton.disabled = !chargerAvailable || (!charging && percent >= 100);
     }
   }
 
@@ -1529,6 +1586,27 @@
       ? "BALANCED"
       : `UNBALANCED · ${imbalance}%`;
     ui.batteryBalance.classList.toggle("warning", imbalance >= 15);
+    const systemRunning = state.phase === "playing";
+    const drainRate = systemRunning ? state.batteryStats.drainRate : 0;
+    const rechargeRate = systemRunning ? state.batteryStats.rechargeRate : 0;
+    ui.powerConsumptionRate.textContent = `${drainRate.toFixed(2)}%/S`;
+    ui.powerConsumptionMode.textContent = systemRunning
+      ? state.batteryStats.mode
+      : state.phase === "paused" ? "PAUSED · NO DRAIN" : "IDLE · NO DRAW";
+    const efficiency = Math.round(state.batteryStats.efficiency);
+    ui.energyEfficiency.textContent = `${efficiency}% · ${
+      efficiency >= 95 ? "OPTIMAL" : efficiency >= 80 ? "EFFICIENT" : "IDLE DRAW"
+    }`;
+    ui.energyEfficiency.classList.toggle("efficient", efficiency >= 95);
+    ui.energyEfficiency.classList.toggle("warning", efficiency < 80);
+    ui.activeBatterySupply.textContent = state.electrical.flowing
+      && systemRunning ? "BATTERY 01 + 02"
+      : systemRunning && drainRate > 0 ? "STANDBY LOAD" : "NONE";
+    ui.totalRechargeRate.textContent = `${rechargeRate.toFixed(1)}%/S`;
+    ui.rechargeSourceStatus.textContent = state.phase === "playing"
+      ? "CHARGER ONLINE"
+      : state.phase === "paused" ? "CHARGER PAUSED" : "CHARGER OFFLINE";
+    ui.powerConsumptionMode.classList.toggle("warning", systemRunning && state.batteryStats.mode === "STANDBY DRAW");
     ui.powerSourceControl.setAttribute(
       "aria-label",
       `Power priority: ${sourceLabels[state.batterySourceMode]}. Switch source mode`
@@ -1536,6 +1614,11 @@
   }
 
   function getBatteryLoadShare(index) {
+    const availableOne = isBatteryAvailable(0);
+    const availableTwo = isBatteryAvailable(1);
+    if (!isBatteryAvailable(index)) return 0;
+    if (availableOne && !availableTwo) return index === 0 ? 1 : 0;
+    if (!availableOne && availableTwo) return index === 1 ? 1 : 0;
     if (state.batterySourceMode === 1) return index === 0 ? 0.8 : 0.2;
     if (state.batterySourceMode === 2) return index === 1 ? 0.8 : 0.2;
 
@@ -1549,17 +1632,30 @@
   function updateBatterySystem(delta) {
     const currentFlowing = isCurrentFlowing();
     const rpm = state.rotorRpm;
-    const drainRate = currentFlowing
-      ? 0.14 + rpm / 120 * 0.24 + Math.max(0, rpm - 120) / 60 * 0.24
-      : 0;
+    const hasAvailableBattery = isBatteryAvailable(0) || isBatteryAvailable(1);
+    const brushActivity = isAnyBrushMoving();
+    const drainRate = !hasAvailableBattery
+      ? 0
+      : currentFlowing
+        ? 0.12 + rpm * 0.002 + Math.max(0, rpm - 120) * 0.004 + (brushActivity ? 0.12 : 0)
+        : state.current ? 0.025 + (brushActivity ? 0.12 : 0) : brushActivity ? 0.12 : 0;
+    const powerMode = currentFlowing
+      ? rpm > 120 ? "HIGH POWER" : "NORMAL OPERATION"
+      : state.current ? "STANDBY DRAW" : brushActivity ? "CONTACT SWITCH" : "IDLE · NO DRAW";
     const completedCharges = [];
+    const loadShares = [getBatteryLoadShare(0), getBatteryLoadShare(1)];
+    let totalDrain = 0;
+    let rechargeRate = 0;
 
     for (let index = 0; index < state.batteryEnergy.length; index += 1) {
       const capacity = state.batteryCapacity[index];
-      const load = currentFlowing ? drainRate * getBatteryLoadShare(index) : 0;
-      let energy = state.batteryEnergy[index] + (state.batteryCharging[index] ? batteryChargeRate * delta : 0);
+      const load = isBatteryAvailable(index) ? drainRate * loadShares[index] : 0;
+      const charging = state.batteryCharging[index] && state.phase === "playing";
+      let energy = state.batteryEnergy[index] + (charging ? batteryChargeRate * delta : 0);
       energy -= load * delta;
       energy = Math.max(0, Math.min(capacity, energy));
+      totalDrain += load;
+      if (charging) rechargeRate += batteryChargeRate;
 
       if (state.batteryCharging[index] && energy >= capacity) {
         state.batteryCharging[index] = false;
@@ -1569,6 +1665,42 @@
         state.batteries[index] = false;
       }
       state.batteryEnergy[index] = energy;
+    }
+
+    state.batteryStats.drainRate = drainRate;
+    state.batteryStats.rechargeRate = rechargeRate;
+    state.batteryStats.mode = powerMode;
+    state.batteryStats.energySpent += totalDrain * delta;
+    if (currentFlowing) state.batteryStats.usefulEnergy += totalDrain * delta;
+    state.batteryStats.efficiency = state.batteryStats.energySpent > 0
+      ? state.batteryStats.usefulEnergy / state.batteryStats.energySpent * 100
+      : 100;
+
+    const highDrain = drainRate >= 0.58;
+    if (highDrain && !state.highDrainWarning) {
+      notify("HIGH POWER DRAW · REDUCE ROTOR SPEED");
+    } else if (drainRate < 0.5) {
+      state.highDrainWarning = false;
+    }
+    if (highDrain) state.highDrainWarning = true;
+
+    let shortestBatteryRunTime = Infinity;
+    if (currentFlowing && drainRate > 0) {
+      for (let index = 0; index < state.batteryEnergy.length; index += 1) {
+        const batteryRate = drainRate * loadShares[index];
+        if (batteryRate > 0 && isBatteryAvailable(index)) {
+          shortestBatteryRunTime = Math.min(
+            shortestBatteryRunTime,
+            state.batteryEnergy[index] / batteryRate
+          );
+        }
+      }
+    }
+    if (shortestBatteryRunTime <= 90 && !state.rapidDrainWarning) {
+      notify("RAPID BATTERY DRAIN · REDUCE ROTOR LOAD");
+      state.rapidDrainWarning = true;
+    } else if (shortestBatteryRunTime >= 120 || !currentFlowing) {
+      state.rapidDrainWarning = false;
     }
 
     updateBatteryWarnings();
@@ -1621,10 +1753,14 @@
   }
 
   function toggleBatteryCharging(index) {
-    if (state.phase !== "playing") return;
+    if (state.phase !== "playing") {
+      notify("RECHARGE SOURCE UNAVAILABLE · RESUME DIVE");
+      return;
+    }
     if (state.batteryCharging[index]) {
       state.batteryCharging[index] = false;
       updateBatteryHud();
+      updateBatterySystemHud();
       notify(`BATTERY 0${index + 1} CHARGING STOPPED`);
       return;
     }
@@ -1634,12 +1770,17 @@
     }
     state.batteryCharging[index] = true;
     updateBatteryHud();
+    updateBatterySystemHud();
     notify(`BATTERY 0${index + 1} CHARGING · ${batteryChargeRate}%/S`);
   }
 
   function cycleBatterySource() {
     if (state.phase !== "playing") return;
-    state.batterySourceMode = (state.batterySourceMode + 1) % 3;
+    const availableModes = [0];
+    if (isBatteryAvailable(0)) availableModes.push(1);
+    if (isBatteryAvailable(1)) availableModes.push(2);
+    const currentModeIndex = availableModes.indexOf(state.batterySourceMode);
+    state.batterySourceMode = availableModes[(currentModeIndex + 1) % availableModes.length];
     updateBatterySystemHud();
     const sourceLabels = ["AUTO BALANCE", "BATTERY 01 PRIORITY", "BATTERY 02 PRIORITY"];
     notify(`POWER SOURCE · ${sourceLabels[state.batterySourceMode]}`);
@@ -1726,6 +1867,14 @@
     state.batterySourceMode = 0;
     state.batteryWarningStates = [0, 0];
     state.batteryHudTimer = 0;
+    state.batteryStats.drainRate = 0;
+    state.batteryStats.rechargeRate = 0;
+    state.batteryStats.energySpent = 0;
+    state.batteryStats.usefulEnergy = 0;
+    state.batteryStats.efficiency = 100;
+    state.batteryStats.mode = "IDLE · NO DRAW";
+    state.highDrainWarning = false;
+    state.rapidDrainWarning = false;
     state.current = false;
     state.electrical.flowOffset = 0;
     state.rotorAngle = 0;

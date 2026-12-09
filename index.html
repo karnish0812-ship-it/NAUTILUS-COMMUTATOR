@@ -38,6 +38,7 @@
           <div class="telemetry-value"><b id="battery-one-value">100</b><span>%</span></div>
           <div class="meter" role="progressbar" aria-label="Battery 01 charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="battery-one-meter"></i></div>
           <div class="battery-state-row" id="battery-one-status">FULL · ONLINE</div>
+          <div class="battery-detail-row" id="battery-one-detail">CHARGER READY · +4.5%/S</div>
           <div class="battery-controls">
             <button class="control-link" id="battery-one-control" type="button" aria-pressed="true">ONLINE <span>↗</span></button>
             <button class="battery-charge-control" id="battery-one-charge" type="button" aria-pressed="false">CHARGE ↗</button>
@@ -48,6 +49,7 @@
           <div class="telemetry-value"><b id="battery-two-value">100</b><span>%</span></div>
           <div class="meter" role="progressbar" aria-label="Battery 02 charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="battery-two-meter"></i></div>
           <div class="battery-state-row" id="battery-two-status">FULL · ONLINE</div>
+          <div class="battery-detail-row" id="battery-two-detail">CHARGER READY · +4.5%/S</div>
           <div class="battery-controls">
             <button class="control-link" id="battery-two-control" type="button" aria-pressed="true">ONLINE <span>↗</span></button>
             <button class="battery-charge-control" id="battery-two-charge" type="button" aria-pressed="false">CHARGE ↗</button>
@@ -83,6 +85,18 @@
               <div class="battery-reserve-row">
                 <span>AVAILABLE POWER <b id="total-power-availability">100%</b></span>
                 <span>BALANCE <b id="battery-balance-status">BALANCED</b></span>
+              </div>
+              <div class="battery-optimization-row">
+                <span>DRAW <b id="power-consumption-rate">0.00%/S</b></span>
+                <b id="power-consumption-mode">IDLE · NO DRAW</b>
+              </div>
+              <div class="battery-optimization-row">
+                <span>EFFICIENCY <b id="energy-efficiency-status">100% · OPTIMAL</b></span>
+                <b id="active-battery-supply">NONE</b>
+              </div>
+              <div class="battery-optimization-row">
+                <span>RECHARGE <b id="total-recharge-rate">0.0%/S</b></span>
+                <b id="recharge-source-status">CHARGER OFFLINE</b>
               </div>
             </div>
           </div>

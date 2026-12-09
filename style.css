@@ -77,16 +77,20 @@ button { color: inherit; }
 .telemetry-value span { color: #82a1a5; font-size: 11px; }
 .meter { height: 2px; margin-top: 6px; background: #24404a; }
 .meter i { display: block; width: 100%; height: 100%; background: var(--cyan); box-shadow: 0 0 8px #62e5e277; transition: width .25s, background .25s; }
-.battery-card { min-height: 150px; }
+.battery-card { min-height: 170px; }
 .battery-card.battery-low { border-color: #f1ae7d66; }
 .battery-card.battery-critical, .battery-card.battery-empty { border-color: #eb756f88; box-shadow: 0 0 16px #eb756f13; }
 .battery-card.charging .meter i { animation: battery-charge-glow 1.8s ease-in-out infinite; }
+.battery-card.powering { box-shadow: inset 0 0 18px #62e5e20b, 0 0 12px #62e5e210; }
 .battery-indicator { width: 5px; height: 5px; margin-left: auto; border: 1px solid #536a70; border-radius: 50%; }
 .battery-indicator.online { border-color: var(--cyan); background: var(--cyan); box-shadow: 0 0 7px #62e5e2a8; }
 .battery-indicator.low { border-color: #f1ae7d; background: #f1ae7d; box-shadow: 0 0 6px #f1ae7d88; }
 .battery-indicator.critical { border-color: #eb756f; background: #eb756f; box-shadow: 0 0 7px #eb756f88; }
 .battery-indicator.charging { border-color: #a4fff2; background: #a4fff2; box-shadow: 0 0 9px #8ff2e8; }
 .battery-state-row { margin-top: 6px; color: #789196; font: 7px var(--mono); letter-spacing: .04em; }
+.battery-detail-row { min-height: 10px; margin-top: 4px; color: #789196; font: 6px var(--mono); letter-spacing: .025em; white-space: nowrap; }
+.battery-card.charging .battery-detail-row { color: var(--cyan); }
+.battery-card.charge-paused .battery-detail-row { color: #f1ae7d; }
 .battery-card.battery-low .battery-state-row { color: #f1ae7d; }
 .battery-card.battery-critical .battery-state-row, .battery-card.battery-empty .battery-state-row { color: #eb756f; }
 .battery-card.charging .battery-state-row { color: var(--cyan); }
@@ -132,6 +136,11 @@ button { color: inherit; }
 .battery-source-row button:hover { border-color: #62e5e277; }
 .battery-reserve-row > span { white-space: nowrap; }
 .battery-reserve-row b.warning { color: #f1ae7d; }
+.battery-optimization-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; color: #6f888e; }
+.battery-optimization-row > span { white-space: nowrap; }
+.battery-optimization-row b { color: #c3d9d8; font-weight: 400; white-space: nowrap; }
+.battery-optimization-row b.warning { color: #f1ae7d; }
+.battery-optimization-row b.efficient { color: var(--cyan); }
 .telemetry-footnote { margin-top: auto; padding-top: 9px; color: #6f888e; font: 8px var(--mono); letter-spacing: .08em; }
 .telemetry-footnote b { margin-left: 5px; color: #d1e9e7; font-weight: 400; }
 .rotor-card { min-height: 224px; }
@@ -227,7 +236,7 @@ button { color: inherit; }
 
 @media (min-width: 1200px) and (min-height: 760px) {
   .telemetry-card { min-height: 138px; padding: 19px 20px 14px; }
-  .battery-card { min-height: 162px; }
+  .battery-card { min-height: 180px; }
   .telemetry-value b { font-size: 26px; }
   .rotor-card { min-height: 236px; }
 }
@@ -239,7 +248,7 @@ button { color: inherit; }
   .mission-strip { margin-top: 30px; margin-bottom: 17px; }
   .telemetry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .telemetry-card { min-height: 111px; padding: 12px 13px 9px; }
-  .battery-card { min-height: 150px; }
+  .battery-card { min-height: 170px; }
   .rotor-card { min-height: 213px; }
   .telemetry-label { font-size: 7px; }
   .telemetry-value b { font-size: 20px; }
