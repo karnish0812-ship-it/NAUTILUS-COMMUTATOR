@@ -19,15 +19,15 @@
           <span>NAUTILUS <b>COMMUTATOR</b></span>
         </a>
         <div class="topbar-right">
-          <span class="phase-tag">FIELD OPERATION <i>01 / 25</i></span>
+          <span class="phase-tag">FIELD OPERATION <i id="operation-number">01 / 25</i></span>
           <span class="depth-readout"><span class="status-dot"></span> DEPTH <b id="depth-value">4,820 M</b></span>
         </div>
       </header>
 
       <section class="mission-strip" aria-label="Mission and level">
         <div>
-          <span class="eyebrow">ABYSSAL TRENCH · SECTOR 07</span>
-          <h1>ABYSSAL INITIATION</h1>
+          <span class="eyebrow" id="mission-location">ABYSSAL TRENCH · SECTOR 07</span>
+          <h1 id="level-title">ABYSSAL INITIATION</h1>
           <div class="level-objective">
             <span id="level-objective">ALIGN BRUSH CONTACTS TO RESTORE POWER</span>
             <div class="level-progress" role="progressbar" aria-label="Level 1 progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -78,6 +78,11 @@
               <span class="electrical-node" id="node-brush-two" role="listitem" aria-label="Brush 02 node inactive"><i></i>BR2</span>
               <span class="node-arrow" aria-hidden="true">›</span>
               <span class="electrical-node" id="node-battery-two" role="listitem" aria-label="Battery 02 node inactive"><i></i>B2</span>
+            </div>
+            <div class="level-two-node-status" id="level-two-node-status" aria-label="Level 2 commutator node status" hidden>
+              <span>STATION 01 <b id="station-one-status">OPEN</b></span>
+              <i aria-hidden="true">→</i>
+              <span>STATION 02 <b id="station-two-status">LOCKED</b></span>
             </div>
             <div class="node-counts">
               <span>ACTIVE NODES <b id="active-node-count">00</b></span>
@@ -163,12 +168,18 @@
           <span id="player-safety-value">SAFE</span>
           <span id="depth-hazard-value">PRESSURE RIDGE · CLEAR</span>
         </div>
+        <span class="level-time-readout" id="level-time-readout" hidden>DEADLINE <b id="level-time-value">06:00</b></span>
         <div class="player-readouts">
           <span class="player-coordinate">ENGINEER <b>X <span id="player-position-x">000</span> · Y <span id="player-position-y">000</span></b></span>
           <span class="interaction-readout" role="status" aria-live="polite">
             <i id="interaction-indicator"></i>
             <b id="interaction-status">NO TARGET IN RANGE</b>
             <span id="interaction-hint">MOVE CLOSER TO MACHINERY</span>
+          </span>
+          <span class="dash-readout" id="dash-readout" hidden>
+            <span>DASH</span>
+            <b id="dash-status">READY</b>
+            <button id="dash-control" type="button" aria-label="Dash movement">SHIFT</button>
           </span>
         </div>
         <div class="collision-readout" role="status" aria-live="polite">
@@ -198,7 +209,7 @@
           <span class="status-ring" id="game-status-ring"></span>
           <div><span class="eyebrow">SYSTEM STATUS</span><b id="game-status">AWAITING OPERATOR</b></div>
         </div>
-        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">TAB</span> select brush <span class="hint-divider">·</span> <span class="keycap">Q/E</span> turn <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">C</span> recharge low battery <span class="hint-divider">·</span> <span class="keycap">X</span> power priority <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause</div>
+        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">TAB</span> select brush <span class="hint-divider">·</span> <span class="keycap">Q/E</span> turn <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">C</span> recharge low battery <span class="hint-divider">·</span> <span class="keycap">X</span> power priority <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause <span class="dash-hint" id="dash-hint" hidden><span class="hint-divider">·</span> <span class="keycap">SHIFT</span> dash</span></div>
         <div class="action-buttons">
           <button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause (P)">Ⅱ <span>PAUSE</span></button>
           <button class="icon-button" id="restart-button" type="button" aria-label="Restart game" title="Restart (R)">↻ <span>RESTART</span></button>
