@@ -189,7 +189,7 @@
         <div class="depth-pressure-readout zone-safe" id="depth-pressure-readout">
           <span class="depth-zone-label"><i id="depth-zone-indicator"></i><b id="depth-zone-value">SAFE DEPTH</b></span>
           <b id="pressure-value">48.2 MPa</b>
-          <span id="player-safety-value">SAFE</span>
+          <span class="suit-status">SUIT <b id="player-safety-value">SAFE</b></span>
           <span id="depth-hazard-value">PRESSURE RIDGE · CLEAR</span>
         </div>
         <span class="level-time-readout" id="level-time-readout" hidden><span id="level-time-label">DEADLINE</span> <b id="level-time-value">06:00</b></span>
@@ -254,20 +254,82 @@
       </footer>
 
       <section class="title-screen" id="title-screen" aria-labelledby="title-heading">
-        <div class="title-panel">
-          <div class="title-mark"><span class="title-mark-orbit"></span><span>N</span></div>
-          <p class="eyebrow">A DEEP-SEA STRATEGY EXPERIENCE</p>
-          <h2 id="title-heading">NAUTILUS<br><span>COMMUTATOR</span></h2>
-          <p class="title-copy">At the edge of the abyss, the station has gone dark.<br>Restore the current. Discover what stirs below.</p>
-          <button class="start-button" id="start-button" type="button"><span>INITIALIZE DIVE</span><b aria-hidden="true">→</b></button>
-          <div class="title-meta"><span>5 OPERATIONS</span><i></i><span>ONE CHANCE TO RESTORE POWER</span></div>
+        <div class="menu-shell">
+          <section class="menu-view" data-menu-view="home" aria-labelledby="title-heading">
+            <div class="title-panel">
+              <div class="title-mark"><span class="title-mark-orbit"></span><span>N</span></div>
+              <p class="eyebrow">A DEEP-SEA STRATEGY EXPERIENCE</p>
+              <h2 id="title-heading">NAUTILUS<br><span>COMMUTATOR</span></h2>
+              <p class="title-copy">At the edge of the abyss, the station has gone dark.<br>Restore the current. Discover what stirs below.</p>
+              <div class="menu-actions">
+                <button class="start-button" id="start-button" type="button"><span>START GAME</span><b aria-hidden="true">→</b></button>
+                <button class="menu-button" id="continue-game-button" type="button" disabled><span>CONTINUE GAME</span><b aria-hidden="true">→</b></button>
+                <button class="menu-button" id="level-select-button" type="button"><span>LEVEL SELECTION</span><b aria-hidden="true">→</b></button>
+                <button class="menu-button" id="settings-button" type="button"><span>SETTINGS</span><b aria-hidden="true">→</b></button>
+                <button class="menu-button" id="help-button" type="button"><span>HOW TO PLAY</span><b aria-hidden="true">→</b></button>
+              </div>
+              <p class="menu-save-status" id="menu-save-status" role="status">CAMPAIGN DATA · NEW DIVE</p>
+              <p class="menu-save-note">Continue restarts your last operation from its beginning. Campaign completion and best scores save automatically.</p>
+              <div class="title-meta"><span>5 OPERATIONS</span><i></i><span>RESTORE POWER TO THE ABYSS</span></div>
+            </div>
+          </section>
+
+          <section class="menu-view menu-subview" data-menu-view="levels" aria-labelledby="level-select-heading" hidden>
+            <div class="menu-view-heading">
+              <p class="eyebrow">CAMPAIGN OPERATIONS</p>
+              <h2 id="level-select-heading">SELECT A LEVEL</h2>
+              <p>Completed dives remain replayable. Locked operations require the previous level's completion.</p>
+            </div>
+            <div class="level-select-grid" id="level-select-grid" aria-label="Five-level campaign"></div>
+            <button class="menu-back-button" data-menu-back type="button">← &nbsp; BACK TO MAIN MENU</button>
+          </section>
+
+          <section class="menu-view menu-subview" data-menu-view="settings" aria-labelledby="settings-heading" hidden>
+            <div class="menu-view-heading">
+              <p class="eyebrow">OPERATOR CONFIGURATION</p>
+              <h2 id="settings-heading">SETTINGS</h2>
+              <p>Preferences are saved on this device. Audio controls are unavailable because the current game has no audio system.</p>
+            </div>
+            <label class="setting-row" for="reduced-motion-control">
+              <span><b>REDUCED MOTION</b><small>Limit interface transitions and animation.</small></span>
+              <input id="reduced-motion-control" type="checkbox">
+            </label>
+            <div class="setting-row setting-unavailable">
+              <span><b>AUDIO</b><small>Music and sound effects are not implemented.</small></span>
+              <span>UNAVAILABLE</span>
+            </div>
+            <button class="menu-back-button" data-menu-back type="button">← &nbsp; BACK TO MAIN MENU</button>
+          </section>
+
+          <section class="menu-view menu-subview" data-menu-view="help" aria-labelledby="help-heading" hidden>
+            <div class="menu-view-heading">
+              <p class="eyebrow">FIELD GUIDE</p>
+              <h2 id="help-heading">HOW TO PLAY</h2>
+              <p>Restore the electrical network, manage your reserves, and keep the machinery stable.</p>
+            </div>
+            <div class="help-grid">
+              <article><h3>CONTROLS</h3><p><kbd>WASD</kbd> / arrows move · <kbd>Q</kbd>/<kbd>E</kbd> rotate a selected brush · <kbd>E</kbd> interacts with nearby machinery · <kbd>TAB</kbd> selects a brush · <kbd>SPACE</kbd> engages current · <kbd>P</kbd>/<kbd>ESC</kbd> pauses · <kbd>R</kbd> restarts.</p></article>
+              <article><h3>COMMUTATOR</h3><p>Align brush contacts to the station's marked positions before engaging current. Relay stations must be activated in order.</p></article>
+              <article><h3>BATTERIES &amp; ROTORS</h3><p>Keep both batteries available, use <kbd>G</kbd> to allocate drive and reserve, and <kbd>X</kbd> to change supply priority. Rotor speed raises power demand.</p></article>
+              <article><h3>DEPTH &amp; HAZARDS</h3><p>Read the pressure-zone and hazard warnings. Use safe routes, move away from telegraphed hazards, and use <kbd>SHIFT</kbd> to dash where available.</p></article>
+            </div>
+            <button class="menu-back-button" data-menu-back type="button">← &nbsp; BACK TO MAIN MENU</button>
+          </section>
         </div>
         <span class="title-coordinate">68° 14′ S&nbsp; / &nbsp;31° 09′ E</span>
         <span class="title-warning"><span class="status-dot"></span> REMOTE SIGNAL DETECTED</span>
       </section>
 
       <section class="pause-screen" id="pause-screen" aria-label="Game paused" hidden>
-        <div class="pause-panel"><span class="eyebrow">OPERATOR BREAK</span><h2>DESCENT PAUSED</h2><p>The trench is still waiting.</p><div class="pause-actions"><button class="start-button" id="resume-button" type="button"><span>RESUME DIVE</span><b aria-hidden="true">→</b></button><button class="pause-restart" id="pause-restart-button" type="button">↻ &nbsp; RESTART DIVE</button></div></div>
+        <div class="pause-panel">
+          <span class="eyebrow">OPERATOR BREAK</span><h2>DESCENT PAUSED</h2><p>The trench is still waiting.</p>
+          <div class="pause-actions">
+            <button class="start-button" id="resume-button" type="button"><span>RESUME DIVE</span><b aria-hidden="true">→</b></button>
+            <button class="pause-restart" id="pause-restart-button" type="button">↻ &nbsp; RESTART LEVEL</button>
+            <button class="pause-restart" id="pause-levels-button" type="button">▦ &nbsp; LEVEL SELECTION</button>
+            <button class="pause-restart" id="pause-menu-button" type="button">⌂ &nbsp; MAIN MENU</button>
+          </div>
+        </div>
       </section>
 
       <section class="result-screen" id="level-result-screen" aria-labelledby="level-result-title" hidden>
@@ -280,6 +342,8 @@
           <div class="result-actions">
             <button class="start-button" id="continue-button" type="button"><span>CONTINUE</span><b aria-hidden="true">→</b></button>
             <button class="pause-restart" id="restart-level-button" type="button">↻ &nbsp; RESTART LEVEL</button>
+            <button class="pause-restart" id="result-levels-button" type="button">▦ &nbsp; LEVEL SELECTION</button>
+            <button class="pause-restart" id="result-menu-button" type="button">⌂ &nbsp; MAIN MENU</button>
           </div>
         </div>
       </section>

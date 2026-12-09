@@ -7,6 +7,15 @@
 
   const ui = {
     title: document.getElementById("title-screen"),
+    menuViews: [...document.querySelectorAll("[data-menu-view]")],
+    levelSelectGrid: document.getElementById("level-select-grid"),
+    continueGame: document.getElementById("continue-game-button"),
+    menuSaveStatus: document.getElementById("menu-save-status"),
+    reducedMotion: document.getElementById("reduced-motion-control"),
+    levelSelectButton: document.getElementById("level-select-button"),
+    settingsButton: document.getElementById("settings-button"),
+    helpButton: document.getElementById("help-button"),
+    menuBackButtons: [...document.querySelectorAll("[data-menu-back]")],
     pause: document.getElementById("pause-screen"),
     result: document.getElementById("level-result-screen"),
     resultEyebrow: document.getElementById("level-result-eyebrow"),
@@ -15,6 +24,8 @@
     resultStats: document.getElementById("level-result-stats"),
     continue: document.getElementById("continue-button"),
     restartLevel: document.getElementById("restart-level-button"),
+    resultLevels: document.getElementById("result-levels-button"),
+    resultMenu: document.getElementById("result-menu-button"),
     tutorialCard: document.getElementById("tutorial-card"),
     tutorialStep: document.getElementById("tutorial-step"),
     tutorialTitle: document.getElementById("tutorial-title"),
@@ -42,6 +53,8 @@
     start: document.getElementById("start-button"),
     resume: document.getElementById("resume-button"),
     pauseRestart: document.getElementById("pause-restart-button"),
+    pauseLevels: document.getElementById("pause-levels-button"),
+    pauseMenu: document.getElementById("pause-menu-button"),
     pauseButton: document.getElementById("pause-button"),
     restart: document.getElementById("restart-button"),
     batteryOne: document.getElementById("battery-one-control"),
@@ -657,6 +670,25 @@
     "SYNCHRONIZE THE ROTORS",
     "FINAL POWER ACTIVATION"
   ];
+  const levelCatalog = [
+    { number: 1, title: "ABYSSAL INITIATION", description: "Learn the commutator, restore the first circuit, and bring the trench rotor online." },
+    { number: 2, title: "DUAL BATTERY CHALLENGE", description: "Balance two power cells, connect relay stations, and manage the pressure ridge." },
+    { number: 3, title: "CRUSHING DEPTH", description: "Navigate timed pressure pulses and restore the machinery before the deadline." },
+    { number: 4, title: "ROTOR OVERDRIVE", description: "Synchronize two rotor chambers and control a high-load overdrive sequence." },
+    { number: 5, title: "ABYSSAL MASTERMIND", description: "Restore the deep-facility network and stabilize its master rotor under extreme pressure." }
+  ];
+  const saveKey = "nautilus-commutator-save";
+  const saveVersion = 1;
+  const saveData = {
+    version: saveVersion,
+    unlockedLevels: [1],
+    completedLevels: [],
+    currentLevel: 1,
+    resumeAvailable: false,
+    highScores: {},
+    settings: { reducedMotion: false }
+  };
+  let saveNotice = "";
   const interactionTargets = [
     "commutator", "stationTwo", "stationThree", "rotorTwo", "rotorThree",
     "batteryOne", "batteryTwo",
@@ -667,6 +699,182 @@
     { label: "ROTOR PRIORITY", drive: 80, reserve: 20, drainMultiplier: 1.08 },
     { label: "CONSERVE", drive: 40, reserve: 60, drainMultiplier: 0.78 }
   ];
+  function setMenuView(viewName) {
+    for (const view of ui.menuViews) {
+      view.hidden = view.dataset.menuView !== viewName;
+    }
+    if (viewName === "levels") renderLevelSelection();
+    if (viewName === "home") updateMenuState();
+  }
+
+  function updateMenuState() {
+    const level = Math.max(1, Math.min(5, saveData.currentLevel));
+    ui.continueGame.disabled = !saveData.resumeAvailable;
+    ui.continueGame.querySelector("span").textContent = saveData.resumeAvailable
+      ? `CONTINUE GAME · LEVEL 0${level}` : "CONTINUE GAME";
+    ui.menuSaveStatus.textContent = saveNotice || (saveData.resumeAvailable
+      ? `CAMPAIGN DATA · LEVEL 0${level} READY`
+      : "CAMPAIGN DATA · NEW DIVE");
+  }
+
+  function renderLevelSelection() {
+    ui.levelSelectGrid.replaceChildren();
+    for (const level of levelCatalog) {
+      const unlocked = level.number <= state.level.unlockedLevel;
+      const completed = saveData.completedLevels.includes(level.number);
+      const highScore = saveData.highScores[String(level.number)];
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `level-card${completed ? " completed" : ""}`;
+      card.disabled = !unlocked;
+      card.setAttribute("aria-label", `Level ${level.number}: ${level.title}, ${completed ? "completed" : unlocked ? "unlocked" : "locked"}`);
+
+      const number = document.createElement("span");
+      number.className = "level-card-number";
+      number.textContent = `LEVEL 0${level.number}`;
+      card.append(number);
+
+      const status = document.createElement("span");
+      status.className = "level-card-status";
+      status.textContent = completed ? "✓ COMPLETED"
+        : unlocked ? "● UNLOCKED" : `▣ LOCKED · COMPLETE LEVEL 0${level.number - 1}`;
+      card.append(status);
+
+      const title = document.createElement("strong");
+      title.className = "level-card-title";
+      title.textContent = level.title;
+      card.append(title);
+
+      const description = document.createElement("p");
+      description.textContent = level.description;
+      card.append(description);
+
+      if (Number.isFinite(highScore)) {
+        const score = document.createElement("span");
+        score.className = "level-card-score";
+        score.textContent = `BEST STRATEGY SCORE · ${String(highScore).padStart(4, "0")}`;
+        card.append(score);
+      }
+
+      if (unlocked) {
+        card.addEventListener("click", () => startSelectedLevel(level.number));
+      }
+      ui.levelSelectGrid.append(card);
+    }
+  }
+
+  function applyReducedMotionSetting(enabled) {
+    saveData.settings.reducedMotion = enabled;
+    ui.reducedMotion.checked = enabled;
+    document.documentElement.classList.toggle("reduce-motion", enabled);
+  }
+
+  function loadGameData() {
+    let serialized;
+    try {
+      serialized = window.localStorage.getItem(saveKey);
+    } catch (error) {
+      console.warn("Campaign save could not be read from local storage.", error);
+      saveNotice = "SAVE UNAVAILABLE · LOCAL STORAGE BLOCKED";
+      updateMenuState();
+      return;
+    }
+    if (serialized === null) {
+      updateMenuState();
+      return;
+    }
+
+    let loaded;
+    try {
+      loaded = JSON.parse(serialized);
+    } catch (error) {
+      console.warn("Campaign save data is corrupted and will be ignored.", error);
+      saveNotice = "SAVE INVALID · STARTING NEW CAMPAIGN";
+      updateMenuState();
+      return;
+    }
+    const validShape = loaded && typeof loaded === "object" &&
+      loaded.version === saveVersion &&
+      Array.isArray(loaded.unlockedLevels) &&
+      Array.isArray(loaded.completedLevels) &&
+      Number.isInteger(loaded.currentLevel) &&
+      typeof loaded.resumeAvailable === "boolean" &&
+      loaded.highScores && typeof loaded.highScores === "object" &&
+      !Array.isArray(loaded.highScores) &&
+      loaded.settings && typeof loaded.settings.reducedMotion === "boolean" &&
+      !Array.isArray(loaded.settings);
+    if (!validShape) {
+      console.warn("Campaign save data has an unsupported version or invalid structure.");
+      saveNotice = "SAVE INVALID · STARTING NEW CAMPAIGN";
+      updateMenuState();
+      return;
+    }
+
+    const completedCandidates = new Set(
+      loaded.completedLevels.filter((level) =>
+        Number.isInteger(level) && level >= 1 && level <= 5
+      )
+    );
+    const completedLevels = [];
+    let unlockedLevel = 1;
+    for (let level = 1; level <= 5; level += 1) {
+      if (level !== unlockedLevel || !completedCandidates.has(level)) break;
+      completedLevels.push(level);
+      unlockedLevel = Math.min(5, level + 1);
+    }
+
+    const currentLevel = Number.isInteger(loaded.currentLevel) &&
+      loaded.currentLevel >= 1 && loaded.currentLevel <= unlockedLevel
+      ? loaded.currentLevel : unlockedLevel;
+    const highScores = {};
+    for (let level = 1; level <= 5; level += 1) {
+      const score = loaded.highScores[String(level)];
+      if (Number.isFinite(score) && score >= 0) {
+        highScores[String(level)] = Math.min(9999, Math.floor(score));
+      }
+    }
+
+    saveData.unlockedLevels = Array.from({ length: unlockedLevel }, (_, index) => index + 1);
+    saveData.completedLevels = completedLevels;
+    saveData.currentLevel = currentLevel;
+    saveData.resumeAvailable = loaded.resumeAvailable && currentLevel <= unlockedLevel;
+    saveData.highScores = highScores;
+    saveData.settings.reducedMotion = loaded.settings.reducedMotion;
+    state.level.unlockedLevel = unlockedLevel;
+    applyReducedMotionSetting(saveData.settings.reducedMotion);
+    saveNotice = saveData.resumeAvailable ? `SAVE LOADED · LEVEL 0${currentLevel} READY` : "";
+    updateMenuState();
+  }
+
+  function saveGameData() {
+    saveData.version = saveVersion;
+    saveData.unlockedLevels = Array.from(
+      { length: state.level.unlockedLevel },
+      (_, index) => index + 1
+    );
+    const data = {
+      version: saveVersion,
+      unlockedLevels: saveData.unlockedLevels,
+      completedLevels: saveData.completedLevels.slice(),
+      currentLevel: saveData.currentLevel,
+      resumeAvailable: saveData.resumeAvailable,
+      highScores: { ...saveData.highScores },
+      settings: { reducedMotion: saveData.settings.reducedMotion }
+    };
+    try {
+      window.localStorage.setItem(saveKey, JSON.stringify(data));
+    } catch (error) {
+      console.warn("Campaign progress could not be saved to local storage.", error);
+      saveNotice = "SAVE FAILED · LOCAL STORAGE UNAVAILABLE";
+      updateMenuState();
+      notify("CAMPAIGN SAVE FAILED · LOCAL STORAGE UNAVAILABLE");
+      return false;
+    }
+    saveNotice = "";
+    updateMenuState();
+    return true;
+  }
+
   const playerHalfWidth = 9;
   const playerHalfHeight = 11;
   const playerCollisionBounds = { x: 0, y: 0, width: playerHalfWidth * 2, height: playerHalfHeight * 2 };
@@ -5082,8 +5290,19 @@
         state.level.unlockedLevel
       );
       recordStrategyObjective();
+      if (!saveData.completedLevels.includes(levelNumber)) {
+        saveData.completedLevels.push(levelNumber);
+      }
     }
     finalizeStrategyScore(success);
+    saveData.currentLevel = success && levelNumber < 5 ? levelNumber + 1 : levelNumber;
+    saveData.resumeAvailable = true;
+    const levelKey = String(levelNumber);
+    saveData.highScores[levelKey] = Math.max(
+      saveData.highScores[levelKey] || 0,
+      state.strategy.finalScore
+    );
+    saveGameData();
     state.phase = success ? "complete" : "failed";
     state.keys.clear();
     if (!success) {
@@ -5186,9 +5405,10 @@
     }
     ui.tutorialCard.hidden = true;
     ui.result.hidden = false;
-    ui.continue.textContent = levelNumber === 5
-      ? "RETURN TO MAIN MENU"
-      : levelNumber === 4 ? "RETURN TO OPERATIONS" : "CONTINUE";
+    ui.continue.querySelector("span").textContent = success
+      ? levelNumber === 5 ? "RETURN TO MAIN MENU" : "NEXT LEVEL"
+      : "RETRY LEVEL";
+    ui.restartLevel.hidden = !success;
     ui.restartLevel.textContent = levelNumber === 5
       ? "↻  RESTART FINAL LEVEL" : "↻  RESTART LEVEL";
     updateHud();
@@ -6003,9 +6223,41 @@
 
   function startGame() {
     if (state.phase !== "title") return;
-    state.level.number = 1;
-    restartGame();
+    startSelectedLevel(1);
     notify("ALIGN BRUSH 01 WITH BRUSH 02 TO RESTORE CURRENT");
+  }
+
+  function startSelectedLevel(levelNumber) {
+    if (state.phase !== "title") return;
+    if (!Number.isInteger(levelNumber) || levelNumber < 1 ||
+      levelNumber > state.level.unlockedLevel) {
+      notify("OPERATION LOCKED · COMPLETE THE PREVIOUS LEVEL FIRST");
+      return;
+    }
+    state.level.number = levelNumber;
+    saveData.currentLevel = levelNumber;
+    saveData.resumeAvailable = true;
+    restartGame();
+  }
+
+  function continueSavedGame() {
+    if (state.phase !== "title" || !saveData.resumeAvailable) return;
+    startSelectedLevel(saveData.currentLevel);
+    notify(`CONTINUING FROM LEVEL 0${saveData.currentLevel}`);
+  }
+
+  function returnToMenu(viewName = "home") {
+    state.phase = "title";
+    state.keys.clear();
+    ui.pause.hidden = true;
+    ui.result.hidden = true;
+    ui.result.classList.remove("failure", "final-victory");
+    ui.title.classList.remove("dismissed");
+    ui.continue.querySelector("span").textContent = "CONTINUE";
+    ui.restartLevel.hidden = false;
+    saveGameData();
+    setMenuView(viewName);
+    updateHud();
   }
 
   function pauseGame() {
@@ -6121,6 +6373,9 @@
     ui.result.hidden = true;
     ui.result.classList.remove("failure");
     ui.result.classList.remove("final-victory");
+    saveData.currentLevel = state.level.number;
+    saveData.resumeAvailable = true;
+    saveGameData();
     updateHud();
     updateInteractionHud();
     notify("SYSTEM REINITIALIZED · ALIGN BRUSH CONTACTS");
@@ -6247,25 +6502,36 @@
   });
 
   ui.start.addEventListener("click", startGame);
+  ui.continueGame.addEventListener("click", continueSavedGame);
+  ui.levelSelectButton.addEventListener("click", () => setMenuView("levels"));
+  ui.settingsButton.addEventListener("click", () => setMenuView("settings"));
+  ui.helpButton.addEventListener("click", () => setMenuView("help"));
+  ui.menuBackButtons.forEach((button) => {
+    button.addEventListener("click", () => setMenuView("home"));
+  });
+  ui.reducedMotion.addEventListener("change", () => {
+    applyReducedMotionSetting(ui.reducedMotion.checked);
+    saveGameData();
+  });
   ui.resume.addEventListener("click", pauseGame);
   ui.pauseRestart.addEventListener("click", restartGame);
+  ui.pauseLevels.addEventListener("click", () => returnToMenu("levels"));
+  ui.pauseMenu.addEventListener("click", () => returnToMenu());
   ui.pauseButton.addEventListener("click", pauseGame);
   ui.restart.addEventListener("click", restartGame);
   ui.tutorialNext.addEventListener("click", advanceTutorial);
   ui.continue.addEventListener("click", () => {
+    if (state.phase === "failed") {
+      restartGame();
+      return;
+    }
     if (state.phase !== "complete") return;
     if (state.level.number === 1) startLevelTwo();
     else if (state.level.number === 2) startLevelThree();
     else if (state.level.number === 3) startLevelFour();
     else if (state.level.number === 4) startLevelFive();
     else {
-      state.level.number = 1;
-      state.phase = "title";
-      ui.result.hidden = true;
-      ui.result.classList.remove("final-victory");
-      ui.title.classList.remove("dismissed");
-      ui.continue.textContent = "CONTINUE";
-      updateHud();
+      returnToMenu();
     }
   });
   ui.dashControl.addEventListener("click", tryDash);
@@ -6276,6 +6542,8 @@
     setLevelFiveOverdrive(!state.levelFive.overdriveActive)
   );
   ui.restartLevel.addEventListener("click", restartGame);
+  ui.resultLevels.addEventListener("click", () => returnToMenu("levels"));
+  ui.resultMenu.addEventListener("click", () => returnToMenu());
   ui.batteryOne.addEventListener("click", () => toggleBattery(0));
   ui.batteryTwo.addEventListener("click", () => toggleBattery(1));
   ui.batteryChargeButtons.forEach((button, index) => {
@@ -6377,6 +6645,8 @@
     if (document.hidden && state.phase === "playing") pauseGame();
   });
 
+  loadGameData();
+  setMenuView("home");
   syncElectricalSystem();
   resize();
   updateHud();
