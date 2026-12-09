@@ -1483,16 +1483,16 @@
   }
 
   function updateBatteryWarnings() {
-    const warningMessages = [];
+    let warningMessage = "";
     for (let index = 0; index < state.batteryEnergy.length; index += 1) {
       const severity = getBatterySeverity(getBatteryPercent(index));
       if (severity > state.batteryWarningStates[index]) {
         const label = severity === 3 ? "DEPLETED" : severity === 2 ? "CRITICAL" : "LOW";
-        warningMessages.push(`BATTERY 0${index + 1} ${label}`);
+        warningMessage += `${warningMessage ? " · " : ""}BATTERY 0${index + 1} ${label}`;
       }
       state.batteryWarningStates[index] = severity;
     }
-    if (warningMessages.length) notify(warningMessages.join(" · "));
+    if (warningMessage) notify(warningMessage);
   }
 
   function updateBatteryHud() {
@@ -1641,15 +1641,18 @@
         : state.current ? 0.025 + (brushActivity ? 0.12 : 0) : brushActivity ? 0.12 : 0;
     const powerMode = currentFlowing
       ? rpm > 120 ? "HIGH POWER" : "NORMAL OPERATION"
-      : state.current ? "STANDBY DRAW" : brushActivity ? "CONTACT SWITCH" : "IDLE · NO DRAW";
-    const completedCharges = [];
-    const loadShares = [getBatteryLoadShare(0), getBatteryLoadShare(1)];
+      : !hasAvailableBattery ? "NO POWER SOURCE"
+        : state.current ? "STANDBY DRAW" : brushActivity ? "CONTACT SWITCH" : "IDLE · NO DRAW";
+    let completedChargeMessage = "";
+    const loadShareOne = getBatteryLoadShare(0);
+    const loadShareTwo = getBatteryLoadShare(1);
     let totalDrain = 0;
     let rechargeRate = 0;
 
     for (let index = 0; index < state.batteryEnergy.length; index += 1) {
       const capacity = state.batteryCapacity[index];
-      const load = isBatteryAvailable(index) ? drainRate * loadShares[index] : 0;
+      const loadShare = index === 0 ? loadShareOne : loadShareTwo;
+      const load = isBatteryAvailable(index) ? drainRate * loadShare : 0;
       const charging = state.batteryCharging[index] && state.phase === "playing";
       let energy = state.batteryEnergy[index] + (charging ? batteryChargeRate * delta : 0);
       energy -= load * delta;
@@ -1659,7 +1662,7 @@
 
       if (state.batteryCharging[index] && energy >= capacity) {
         state.batteryCharging[index] = false;
-        completedCharges.push(`BATTERY 0${index + 1} CHARGE COMPLETE`);
+        completedChargeMessage += `${completedChargeMessage ? " · " : ""}BATTERY 0${index + 1} CHARGE COMPLETE`;
       }
       if (energy <= 0 && state.batteries[index]) {
         state.batteries[index] = false;
@@ -1671,7 +1674,7 @@
     state.batteryStats.rechargeRate = rechargeRate;
     state.batteryStats.mode = powerMode;
     state.batteryStats.energySpent += totalDrain * delta;
-    if (currentFlowing) state.batteryStats.usefulEnergy += totalDrain * delta;
+    if (currentFlowing || brushActivity) state.batteryStats.usefulEnergy += totalDrain * delta;
     state.batteryStats.efficiency = state.batteryStats.energySpent > 0
       ? state.batteryStats.usefulEnergy / state.batteryStats.energySpent * 100
       : 100;
@@ -1687,7 +1690,7 @@
     let shortestBatteryRunTime = Infinity;
     if (currentFlowing && drainRate > 0) {
       for (let index = 0; index < state.batteryEnergy.length; index += 1) {
-        const batteryRate = drainRate * loadShares[index];
+        const batteryRate = drainRate * (index === 0 ? loadShareOne : loadShareTwo);
         if (batteryRate > 0 && isBatteryAvailable(index)) {
           shortestBatteryRunTime = Math.min(
             shortestBatteryRunTime,
@@ -1704,7 +1707,7 @@
     }
 
     updateBatteryWarnings();
-    if (completedCharges.length) notify(completedCharges.join(" · "));
+    if (completedChargeMessage) notify(completedChargeMessage);
 
     state.batteryHudTimer += delta;
     if (state.batteryHudTimer >= 0.1) {
