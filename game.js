@@ -111,6 +111,11 @@
     interactionIndicator: document.getElementById("interaction-indicator"),
     interactionStatus: document.getElementById("interaction-status"),
     interactionHint: document.getElementById("interaction-hint"),
+    collisionIndicator: document.getElementById("collision-indicator"),
+    collisionStatus: document.getElementById("collision-status"),
+    selectedObject: document.getElementById("selected-object"),
+    nearbyObject: document.getElementById("nearby-object"),
+    interactionAvailability: document.getElementById("interaction-availability"),
     toast: document.getElementById("toast")
   };
 
@@ -192,7 +197,13 @@
     nearbyTarget: null,
     selectedTarget: null,
     hoveredTarget: null,
-    pointer: { x: 0, y: 0 }
+    pointer: { x: 0, y: 0 },
+    collision: {
+      obstacles: [],
+      feedbackTarget: null,
+      feedbackTimer: 0,
+      debug: false
+    }
   };
 
   const random = (min, max) => min + Math.random() * (max - min);
@@ -214,8 +225,17 @@
     brushTwo: "BRUSH CONTACT 02",
     rotor: "MAIN ROTOR",
     gearOne: "DRIVE GEAR 01",
-    gearTwo: "DRIVE GEAR 02"
+    gearTwo: "DRIVE GEAR 02",
+    depthGate: "CRUSHING DEPTH GATE",
+    trenchBoundary: "TRENCH BOUNDARY"
   };
+  const interactionTargets = [
+    "commutator", "batteryOne", "batteryTwo",
+    "brushOne", "brushTwo", "rotor", "gearOne", "gearTwo"
+  ];
+  const playerHalfWidth = 9;
+  const playerHalfHeight = 11;
+  const playerCollisionBounds = { x: 0, y: 0, width: playerHalfWidth * 2, height: playerHalfHeight * 2 };
   const connectorPoints = [[-89, -68], [89, -68], [-132, 1], [132, 1]];
   const brushPositions = [
     { angle: -Math.PI / 2, label: "12 O'CLOCK" },
@@ -317,6 +337,158 @@
     player.y = Math.max(state.bounds.top, Math.min(state.bounds.bottom, player.y));
   }
 
+  function rectanglesOverlap(first, second) {
+    return first.x < second.x + second.width &&
+      first.x + first.width > second.x &&
+      first.y < second.y + second.height &&
+      first.y + first.height > second.y;
+  }
+
+  function circlesOverlap(firstX, firstY, firstRadius, secondX, secondY, secondRadius) {
+    const dx = firstX - secondX;
+    const dy = firstY - secondY;
+    const combinedRadius = firstRadius + secondRadius;
+    return dx * dx + dy * dy <= combinedRadius * combinedRadius;
+  }
+
+  function circleContainsPoint(x, y, centerX, centerY, radius) {
+    const dx = x - centerX;
+    const dy = y - centerY;
+    return dx * dx + dy * dy <= radius * radius;
+  }
+
+  function pointInRectangle(x, y, rectangle) {
+    return x >= rectangle.x && x <= rectangle.x + rectangle.width &&
+      y >= rectangle.y && y <= rectangle.y + rectangle.height;
+  }
+
+  function rebuildCollisionWorld() {
+    const scale = state.machine.scale;
+    const obstacles = state.collision.obstacles;
+    obstacles.length = 0;
+    obstacles.push({
+      target: "commutator",
+      x: state.machine.x - 113 * scale,
+      y: state.machine.y - 101 * scale,
+      width: 226 * scale,
+      height: 202 * scale
+    });
+    for (let index = 0; index < 2; index += 1) {
+      const target = index === 0 ? "batteryOne" : "batteryTwo";
+      const centerX = targetX(target);
+      obstacles.push({
+        target,
+        x: centerX - 31 * scale,
+        y: state.machine.y - 48 * scale,
+        width: 62 * scale,
+        height: 90 * scale
+      });
+    }
+  }
+
+  function findSolidCollisionAt(x, y) {
+    const bounds = playerCollisionBounds;
+    bounds.x = x - playerHalfWidth;
+    bounds.y = y - playerHalfHeight;
+    for (const obstacle of state.collision.obstacles) {
+      if (rectanglesOverlap(bounds, obstacle)) return obstacle;
+    }
+    return null;
+  }
+
+  function movePlayerAxis(axis, distance) {
+    if (distance === 0) return;
+    const player = state.player;
+    const velocityKey = axis === "x" ? "vx" : "vy";
+    const minimum = axis === "x" ? state.bounds.left : state.bounds.top;
+    const maximum = axis === "x" ? state.bounds.right : state.bounds.bottom;
+    const steps = Math.max(1, Math.ceil(Math.abs(distance) / 4));
+    const step = distance / steps;
+    for (let index = 0; index < steps; index += 1) {
+      const candidate = player[axis] + step;
+      if (candidate < minimum || candidate > maximum) {
+        player[axis] = Math.max(minimum, Math.min(maximum, candidate));
+        player[velocityKey] = 0;
+        state.collision.feedbackTarget = "trenchBoundary";
+        state.collision.feedbackTimer = 0.22;
+        break;
+      }
+      const collision = findSolidCollisionAt(
+        axis === "x" ? candidate : player.x,
+        axis === "y" ? candidate : player.y
+      );
+      if (collision) {
+        player[velocityKey] = 0;
+        state.collision.feedbackTarget = collision.target;
+        state.collision.feedbackTimer = 0.32;
+        break;
+      }
+      player[axis] = candidate;
+    }
+  }
+
+  function drawCollisionFeedback() {
+    const collision = state.collision;
+    if (collision.feedbackTimer > 0) {
+      let obstacle = null;
+      for (const item of collision.obstacles) {
+        if (item.target === collision.feedbackTarget) {
+          obstacle = item;
+          break;
+        }
+      }
+      context.save();
+      context.globalAlpha = Math.min(1, collision.feedbackTimer * 4);
+      context.strokeStyle = "#eb756f";
+      context.lineWidth = 2;
+      context.shadowBlur = 10;
+      context.shadowColor = "#eb756f";
+      if (obstacle) {
+        context.strokeRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+      } else if (collision.feedbackTarget === "depthGate") {
+        const gateY = state.depth.areaTop +
+          (state.depth.areaBottom - state.depth.areaTop) * crushingDepthLimit;
+        context.beginPath();
+        context.moveTo(0, gateY);
+        context.lineTo(state.width, gateY);
+        context.stroke();
+      } else if (collision.feedbackTarget === "trenchBoundary") {
+        context.strokeRect(
+          state.bounds.left,
+          state.bounds.top,
+          state.bounds.right - state.bounds.left,
+          state.bounds.bottom - state.bounds.top
+        );
+      }
+      context.restore();
+    }
+    if (!collision.debug) return;
+
+    context.save();
+    context.lineWidth = 1;
+    context.setLineDash([4, 3]);
+    context.strokeStyle = "#eb756f";
+    for (const obstacle of collision.obstacles) {
+      context.strokeRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+    }
+    context.setLineDash([2, 4]);
+    context.strokeStyle = "#62e5e2";
+    for (const target of interactionTargets) {
+      context.beginPath();
+      context.arc(targetX(target), targetY(target), targetRadius(target), 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.setLineDash([]);
+    context.strokeStyle = "#f4d28e";
+    context.strokeRect(
+      state.player.x - playerHalfWidth,
+      state.player.y - playerHalfHeight,
+      playerCollisionBounds.width,
+      playerCollisionBounds.height
+    );
+    context.restore();
+  }
+
   function getPlayerSpawnX() {
     const desiredOffset = Math.max(175, 340 * state.machine.scale);
     const availableOffset = Math.max(0, state.machine.x - state.bounds.left - 24);
@@ -362,12 +534,20 @@
     );
     state.depth.areaBottom = state.bounds.bottom;
     createDepthGradient();
+    rebuildCollisionWorld();
     if (!state.player.initialized) {
       state.player.x = getPlayerSpawnX();
       state.player.y = getPlayerSpawnY();
       state.player.initialized = true;
     }
     clampPlayerToBounds();
+    if (findSolidCollisionAt(state.player.x, state.player.y)) {
+      state.player.x = getPlayerSpawnX();
+      state.player.y = getPlayerSpawnY();
+      state.player.vx = 0;
+      state.player.vy = 0;
+      clampPlayerToBounds();
+    }
     state.depth.blocked = false;
     state.depth.initialized = false;
     updateDepthSystem(0, false);
@@ -1082,29 +1262,39 @@
     else drawParticles(Math.min(delta, 0.016));
     drawMovementBubbles();
     drawPlayer();
+    drawCollisionFeedback();
   }
 
   function targetX(target) {
     if (target === "batteryOne") return state.machine.x - 210 * state.machine.scale;
     if (target === "batteryTwo") return state.machine.x + 210 * state.machine.scale;
+    if (target === "brushOne") return state.machine.x + brushPoints[0].x * state.machine.scale;
+    if (target === "brushTwo") return state.machine.x + brushPoints[1].x * state.machine.scale;
+    if (target === "gearOne") return state.machine.x - 62 * state.machine.scale;
+    if (target === "gearTwo") return state.machine.x + 62 * state.machine.scale;
     return state.machine.x;
   }
 
-  function targetY() {
+  function targetY(target) {
+    if (target === "brushOne") return state.machine.y + (brushPoints[0].y - 2) * state.machine.scale;
+    if (target === "brushTwo") return state.machine.y + (brushPoints[1].y - 2) * state.machine.scale;
+    if (target === "rotor") return state.machine.y - 2 * state.machine.scale;
+    if (target === "gearOne" || target === "gearTwo") return state.machine.y + 18 * state.machine.scale;
     return state.machine.y;
   }
 
   function targetRadius(target) {
-    return target === "commutator" || target === "brushOne" || target === "brushTwo" ||
-      target === "rotor" || target === "gearOne" || target === "gearTwo" ? 116 : 64;
+    return target === "batteryOne" || target === "batteryTwo"
+      ? 64
+      : Math.max(116, 113 * state.machine.scale + playerHalfWidth + 4);
   }
 
   function isPlayerNear(target) {
     if (!target) return false;
-    const dx = state.player.x - targetX(target);
-    const dy = state.player.y - targetY();
-    const radius = targetRadius(target);
-    return dx * dx + dy * dy <= radius * radius;
+    return circlesOverlap(
+      state.player.x, state.player.y, 0,
+      targetX(target), targetY(target), targetRadius(target)
+    );
   }
 
   function isCircuitReady() {
@@ -1116,7 +1306,6 @@
   }
 
   function getInteractionTarget() {
-    if (state.selectedTarget && isPlayerNear(state.selectedTarget)) return state.selectedTarget;
     return state.nearbyTarget || state.selectedTarget;
   }
 
@@ -1125,50 +1314,69 @@
     const localX = (x - state.machine.x) / scale;
     const localY = (y - state.machine.y) / scale;
     for (let index = 0; index < brushPoints.length; index += 1) {
-      const dx = localX - brushPoints[index].x;
-      const dy = localY - (brushPoints[index].y - 2);
-      if (dx * dx + dy * dy <= 13 * 13) return index === 0 ? "brushOne" : "brushTwo";
+      if (circleContainsPoint(localX, localY, brushPoints[index].x, brushPoints[index].y - 2, 13)) {
+        return index === 0 ? "brushOne" : "brushTwo";
+      }
     }
-    const gearY = localY + 2 - 20;
-    const gearOneX = localX + 62;
-    const gearTwoX = localX - 62;
-    if (gearOneX * gearOneX + gearY * gearY <= 18 * 18) return "gearOne";
-    if (gearTwoX * gearTwoX + gearY * gearY <= 18 * 18) return "gearTwo";
-    const rotorY = localY + 2;
-    if (localX * localX + rotorY * rotorY <= 48 * 48) return "rotor";
-    if (Math.abs(localX + 210) <= 35 && Math.abs(localY) <= 48) return "batteryOne";
-    if (Math.abs(localX - 210) <= 35 && Math.abs(localY) <= 48) return "batteryTwo";
-    if (Math.abs(localX) <= 113 && Math.abs(localY) <= 101) return "commutator";
+    if (circleContainsPoint(localX, localY, -62, 18, 18)) return "gearOne";
+    if (circleContainsPoint(localX, localY, 62, 18, 18)) return "gearTwo";
+    if (circleContainsPoint(localX, localY, 0, -2, 48)) return "rotor";
+    for (const obstacle of state.collision.obstacles) {
+      if (pointInRectangle(x, y, obstacle)) return obstacle.target;
+    }
     return null;
+  }
+
+  function updateCollisionHud() {
+    let status = "CLEAR";
+    let severity = "";
+    if (state.depth.blocked) {
+      status = "DEPTH GATE BLOCKED";
+      severity = "blocked";
+    } else if (state.collision.feedbackTimer > 0) {
+      status = `BLOCKED · ${targetNames[state.collision.feedbackTarget] || "MACHINERY"}`;
+      severity = "blocked";
+    } else if (state.depth.zone >= 2) {
+      status = "CRITICAL PRESSURE";
+      severity = "blocked";
+    } else if (state.depth.zone === 1) {
+      status = "DEPTH WARNING";
+      severity = "warning";
+    }
+
+    const selected = state.selectedTarget ? targetNames[state.selectedTarget] : "NONE";
+    const nearby = state.nearbyTarget ? targetNames[state.nearbyTarget] : "NONE";
+    let availability = "OUT OF RANGE";
+    if (state.phase === "paused") availability = "PAUSED";
+    else if (state.phase !== "playing") availability = "INACTIVE";
+    else if (state.selectedBrush !== null && isPlayerNear("commutator")) {
+      availability = isAnyBrushMoving() ? "CONTACT MOVING" : "AVAILABLE";
+    } else if (state.nearbyTarget) availability = "AVAILABLE";
+    else if (state.selectedTarget) availability = "APPROACH";
+
+    if (state.collision.debug) status = `DEBUG · ${status}`;
+    if (ui.collisionStatus.textContent !== status) ui.collisionStatus.textContent = status;
+    if (ui.selectedObject.textContent !== selected) ui.selectedObject.textContent = selected;
+    if (ui.nearbyObject.textContent !== nearby) ui.nearbyObject.textContent = nearby;
+    if (ui.interactionAvailability.textContent !== availability) {
+      ui.interactionAvailability.textContent = availability;
+    }
+    ui.collisionIndicator.classList.toggle("warning", severity === "warning");
+    ui.collisionIndicator.classList.toggle("blocked", severity === "blocked");
   }
 
   function updateInteractionHud() {
     let nearest = null;
     let nearestDistance = Infinity;
-    const player = state.player;
-    const commutatorDx = player.x - state.machine.x;
-    const commutatorDy = player.y - state.machine.y;
-    const commutatorDistance = commutatorDx * commutatorDx + commutatorDy * commutatorDy;
-    const commutatorRadius = targetRadius("commutator");
-    if (commutatorDistance <= commutatorRadius * commutatorRadius) {
-      nearest = "commutator";
-      nearestDistance = commutatorDistance;
-    }
-
-    const batteryOneDx = player.x - targetX("batteryOne");
-    const batteryOneDy = player.y - targetY();
-    const batteryOneDistance = batteryOneDx * batteryOneDx + batteryOneDy * batteryOneDy;
-    const batteryRadius = targetRadius("batteryOne");
-    if (batteryOneDistance <= batteryRadius * batteryRadius && batteryOneDistance < nearestDistance) {
-      nearest = "batteryOne";
-      nearestDistance = batteryOneDistance;
-    }
-
-    const batteryTwoDx = player.x - targetX("batteryTwo");
-    const batteryTwoDy = player.y - targetY();
-    const batteryTwoDistance = batteryTwoDx * batteryTwoDx + batteryTwoDy * batteryTwoDy;
-    if (batteryTwoDistance <= batteryRadius * batteryRadius && batteryTwoDistance < nearestDistance) {
-      nearest = "batteryTwo";
+    for (const target of interactionTargets) {
+      const dx = state.player.x - targetX(target);
+      const dy = state.player.y - targetY(target);
+      const distance = dx * dx + dy * dy;
+      const radius = targetRadius(target);
+      if (distance <= radius * radius && distance < nearestDistance) {
+        nearest = target;
+        nearestDistance = distance;
+      }
     }
     state.nearbyTarget = nearest;
 
@@ -1190,9 +1398,8 @@
         ? "CONTACT MOVING · PLEASE WAIT"
         : isPlayerNear("commutator") ? "Q / E TURN · TAB SELECT" : "MOVE CLOSER TO THE COMMUTATOR";
     } else if (nearest || (state.selectedTarget && isPlayerNear(state.selectedTarget))) {
-      const availableTarget = state.selectedTarget && isPlayerNear(state.selectedTarget)
-        ? state.selectedTarget
-        : nearest;
+      const availableTarget = nearest ||
+        (state.selectedTarget && isPlayerNear(state.selectedTarget) ? state.selectedTarget : null);
       status = `IN RANGE: ${targetNames[availableTarget]}`;
       hint = "E / CLICK TO INTERACT";
     } else if (state.selectedTarget) {
@@ -1214,6 +1421,7 @@
         (state.selectedBrush !== null && isPlayerNear("commutator"))) &&
         state.phase === "playing"
     );
+    updateCollisionHud();
   }
 
   function updateBrushControls() {
@@ -1541,6 +1749,8 @@
     if (state.phase !== "playing") return;
     const player = state.player;
     const keys = state.keys;
+    state.collision.feedbackTimer = Math.max(0, state.collision.feedbackTimer - delta);
+    if (state.collision.feedbackTimer === 0) state.collision.feedbackTarget = null;
     let horizontal = Number(keys.has("a") || keys.has("ArrowLeft")) * -1 +
       Number(keys.has("d") || keys.has("ArrowRight"));
     let vertical = Number(keys.has("w") || keys.has("ArrowUp")) * -1 +
@@ -1561,27 +1771,15 @@
       player.vy *= drag;
     }
 
-    player.x += player.vx * delta;
-    player.y += player.vy * delta;
-    if (player.x < state.bounds.left) {
-      player.x = state.bounds.left;
-      player.vx = Math.max(0, player.vx);
-    } else if (player.x > state.bounds.right) {
-      player.x = state.bounds.right;
-      player.vx = Math.min(0, player.vx);
-    }
-    if (player.y < state.bounds.top) {
-      player.y = state.bounds.top;
-      player.vy = Math.max(0, player.vy);
-    } else if (player.y > state.bounds.bottom) {
-      player.y = state.bounds.bottom;
-      player.vy = Math.min(0, player.vy);
-    }
+    movePlayerAxis("x", player.vx * delta);
+    movePlayerAxis("y", player.vy * delta);
     const crushingBoundary = state.depth.areaTop +
       (state.depth.areaBottom - state.depth.areaTop) * crushingDepthLimit;
     if (player.y >= crushingBoundary) {
       player.y = crushingBoundary - 2;
-      player.vy = Math.min(0, player.vy);
+      player.vy = 0;
+      state.collision.feedbackTarget = "depthGate";
+      state.collision.feedbackTimer = 0.32;
       if (!state.depth.blocked) notify("CRUSHING ZONE · DEPTH GATE LOCKED");
       state.depth.blocked = true;
     } else if (player.y < crushingBoundary - 10) {
@@ -2051,6 +2249,7 @@
     state.keys.clear();
     updateDepthSystem(0, false);
     updateHud();
+    updateInteractionHud();
     notify("ALIGN BRUSH 01 WITH BRUSH 02 TO RESTORE CURRENT");
   }
 
@@ -2066,6 +2265,7 @@
       return;
     }
     updateHud();
+    updateInteractionHud();
   }
 
   function restartGame() {
@@ -2109,6 +2309,9 @@
     state.nearbyTarget = null;
     state.selectedTarget = null;
     state.hoveredTarget = null;
+    state.collision.feedbackTarget = null;
+    state.collision.feedbackTimer = 0;
+    state.collision.debug = false;
     for (const bubble of state.bubbles) bubble.life = 0;
     for (const spark of state.sparks) spark.life = 0;
     syncElectricalSystem(0, false);
@@ -2117,6 +2320,7 @@
     ui.title.classList.add("dismissed");
     ui.pause.hidden = true;
     updateHud();
+    updateInteractionHud();
     notify("SYSTEM REINITIALIZED · ALIGN BRUSH CONTACTS");
   }
 
@@ -2214,6 +2418,10 @@
       cycleBatterySource();
     } else if (key === "t" && state.phase === "playing") {
       cycleRotorComponent();
+    } else if (key === "v") {
+      state.collision.debug = !state.collision.debug;
+      updateInteractionHud();
+      notify(`COLLISION DEBUG ${state.collision.debug ? "ON" : "OFF"}`);
     } else if ((key === "+" || key === "=") && state.phase === "playing") {
       adjustRotorTarget(1);
     } else if (key === "-" && state.phase === "playing") {

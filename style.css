@@ -178,7 +178,7 @@ button { color: inherit; }
 .rotor-inspection { overflow: hidden; width: 100%; margin-top: 6px; color: #718b91; font: 6px var(--mono); letter-spacing: .03em; text-overflow: ellipsis; white-space: nowrap; }
 .rotor-inspection.selected { color: var(--cyan); }
 
-.scene-label { align-self: flex-start; display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; color: #a4c4c6; font: 8px var(--mono); letter-spacing: .12em; }
+.scene-label { align-self: flex-start; display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; color: #a4c4c6; font: 8px var(--mono); letter-spacing: .12em; flex-wrap: wrap; }
 .scene-location { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
 .scene-crosshair { color: var(--cyan); font-size: 14px; }
 .scene-divider { width: 22px; height: 1px; background: #5e8386; }
@@ -203,6 +203,13 @@ button { color: inherit; }
 .interaction-readout > i.active { border-color: var(--cyan); background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .interaction-readout > b { color: #b7cfce; font-weight: 400; }
 .interaction-readout > span { color: #70898d; }
+.collision-readout { display: flex; flex: 1 0 100%; align-items: center; justify-content: flex-end; gap: 12px; margin-top: -6px; padding-top: 3px; color: #70898d; font: 6px var(--mono); letter-spacing: .05em; }
+.collision-readout > span { white-space: nowrap; }
+.collision-readout b { color: #a8c0c1; font-weight: 400; }
+.collision-readout #collision-indicator { display: inline-block; width: 5px; height: 5px; margin-right: 4px; border: 1px solid #62e5e2; border-radius: 50%; }
+.collision-readout #collision-indicator.warning { border-color: #e8c176; background: #e8c176; box-shadow: 0 0 6px #e8c17677; }
+.collision-readout #collision-indicator.blocked { border-color: #eb756f; background: #eb756f; box-shadow: 0 0 7px #eb756f88; }
+.collision-debug-hint kbd { padding: 1px 3px; border: 1px solid #a4cfca33; color: #b7cece; font: inherit; }
 .bottom-bar { position: relative; z-index: 2; min-height: 52px; margin-top: auto; padding-top: 11px; border-top: 1px solid #aedbd51d; }
 .game-status { gap: 10px; }
 .game-status > div { display: grid; gap: 4px; }
@@ -287,6 +294,7 @@ button { color: inherit; }
   .player-readouts { align-items: flex-start; flex-direction: column; gap: 6px; }
   .depth-pressure-readout { max-width: 100%; flex-wrap: wrap; gap: 5px; }
   .interaction-readout { flex-wrap: wrap; white-space: normal; }
+  .collision-readout { justify-content: flex-start; flex-wrap: wrap; gap: 7px; }
   .title-panel h2 { font-size: 36px; }
   .title-coordinate, .title-warning { bottom: 19px; font-size: 7px; }
   .title-warning { right: 14px; }
