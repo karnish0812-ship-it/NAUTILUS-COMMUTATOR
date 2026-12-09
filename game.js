@@ -99,6 +99,13 @@
     rotorSpeedUp: document.getElementById("rotor-speed-up"),
     gameStatus: document.getElementById("game-status"),
     gameStatusRing: document.getElementById("game-status-ring"),
+    depthValue: document.getElementById("depth-value"),
+    depthPressureReadout: document.getElementById("depth-pressure-readout"),
+    depthZoneIndicator: document.getElementById("depth-zone-indicator"),
+    depthZoneValue: document.getElementById("depth-zone-value"),
+    pressureValue: document.getElementById("pressure-value"),
+    playerSafetyValue: document.getElementById("player-safety-value"),
+    depthHazardValue: document.getElementById("depth-hazard-value"),
     playerPositionX: document.getElementById("player-position-x"),
     playerPositionY: document.getElementById("player-position-y"),
     interactionIndicator: document.getElementById("interaction-indicator"),
@@ -161,6 +168,18 @@
     hudTimer: 0,
     machine: { x: 0, y: 0, scale: 1 },
     bounds: { left: 32, right: 32, top: 100, bottom: 120 },
+    depth: {
+      areaTop: 0,
+      areaBottom: 0,
+      gradient: null,
+      progress: 0,
+      pressure: 48.2,
+      meters: 4820,
+      zone: 0,
+      blocked: false,
+      initialized: false,
+      hudTimer: 0
+    },
     player: {
       x: 0, y: 0, vx: 0, vy: 0, facing: 1, walkPhase: 0,
       bubbleTimer: 0, initialized: false, moving: false
@@ -178,6 +197,13 @@
 
   const random = (min, max) => min + Math.random() * (max - min);
   const batteryChargeRate = 4.5;
+  const baselineDepthMeters = 4820;
+  const baselinePressureMpa = 48.2;
+  const pressureDepthRangeMeters = 550;
+  const pressureRangeMpa = 5.5;
+  const safeDepthLimit = 0.45;
+  const warningDepthLimit = 0.68;
+  const crushingDepthLimit = 0.9;
   const lowBatteryThreshold = 25;
   const criticalBatteryThreshold = 10;
   const targetNames = {
@@ -297,6 +323,26 @@
     return state.machine.x - Math.min(desiredOffset, availableOffset);
   }
 
+  function getPlayerSpawnY() {
+    const depthSpan = Math.max(1, state.depth.areaBottom - state.depth.areaTop);
+    return state.depth.areaTop + depthSpan * 0.36;
+  }
+
+  function createDepthGradient() {
+    const gradient = context.createLinearGradient(
+      0, state.depth.areaTop, 0, state.depth.areaBottom
+    );
+    gradient.addColorStop(0, "#62e5e200");
+    gradient.addColorStop(safeDepthLimit, "#62e5e206");
+    gradient.addColorStop(safeDepthLimit + 0.01, "#e8c1760b");
+    gradient.addColorStop(warningDepthLimit, "#e8c17612");
+    gradient.addColorStop(warningDepthLimit + 0.01, "#f1ae7d15");
+    gradient.addColorStop(crushingDepthLimit - 0.02, "#eb756f1d");
+    gradient.addColorStop(crushingDepthLimit, "#e85e6425");
+    gradient.addColorStop(1, "#e3464e30");
+    state.depth.gradient = gradient;
+  }
+
   function resize() {
     const bounds = canvas.getBoundingClientRect();
     state.width = bounds.width;
@@ -310,12 +356,21 @@
     state.bounds.right = Math.max(state.bounds.left, state.width - 32);
     state.bounds.top = Math.min(state.height - 100, Math.max(90, state.height * 0.36));
     state.bounds.bottom = Math.max(state.bounds.top + 20, state.height - 78);
+    state.depth.areaTop = Math.min(
+      state.bounds.bottom - 80,
+      Math.max(state.bounds.top, ui.sceneLabel.getBoundingClientRect().bottom)
+    );
+    state.depth.areaBottom = state.bounds.bottom;
+    createDepthGradient();
     if (!state.player.initialized) {
       state.player.x = getPlayerSpawnX();
-      state.player.y = state.machine.y + 42 * state.machine.scale;
+      state.player.y = getPlayerSpawnY();
       state.player.initialized = true;
     }
     clampPlayerToBounds();
+    state.depth.blocked = false;
+    state.depth.initialized = false;
+    updateDepthSystem(0, false);
     state.particles = Array.from({ length: Math.max(34, Math.round(state.width / 22)) }, () => ({
       x: random(0, state.width),
       y: random(0, state.height),
@@ -362,6 +417,70 @@
     context.restore();
 
     drawTrenchRidge(time);
+  }
+
+  function drawDepthZones(time) {
+    const depth = state.depth;
+    const span = depth.areaBottom - depth.areaTop;
+    if (!depth.gradient || span <= 0) return;
+
+    context.save();
+    context.fillStyle = depth.gradient;
+    context.fillRect(0, depth.areaTop, state.width, span);
+
+    const warningY = depth.areaTop + span * safeDepthLimit;
+    const criticalY = depth.areaTop + span * warningDepthLimit;
+    const crushingY = depth.areaTop + span * crushingDepthLimit;
+    context.setLineDash([5, 8]);
+    context.lineWidth = 1;
+    context.strokeStyle = "#e8c17635";
+    context.beginPath();
+    context.moveTo(0, warningY);
+    context.lineTo(state.width, warningY);
+    context.stroke();
+    context.strokeStyle = "#eb756f42";
+    context.beginPath();
+    context.moveTo(0, criticalY);
+    context.lineTo(state.width, criticalY);
+    context.stroke();
+
+    context.setLineDash(depth.blocked ? [] : [7, 5]);
+    context.strokeStyle = depth.blocked ? "#f0766db8" : "#eb756f77";
+    context.lineWidth = depth.blocked ? 1.5 : 1;
+    context.beginPath();
+    context.moveTo(0, crushingY);
+    context.lineTo(state.width, crushingY);
+    context.stroke();
+    context.setLineDash([]);
+
+    const pulse = 0.38 + Math.sin(time * 2.1) * 0.08;
+    context.globalAlpha = pulse;
+    context.strokeStyle = "#f08c7b";
+    context.lineWidth = 1;
+    for (const x of [18, state.width - 18]) {
+      context.beginPath();
+      context.moveTo(x - 5, crushingY - 5);
+      context.lineTo(x, crushingY);
+      context.lineTo(x - 5, crushingY + 5);
+      context.stroke();
+    }
+
+    if (depth.zone >= 2) {
+      context.globalAlpha = depth.zone === 2 ? 0.11 : 0.18;
+      context.strokeStyle = "#f18e85";
+      context.lineWidth = 1;
+      const distortionTop = criticalY;
+      const distortionHeight = Math.max(1, crushingY - criticalY);
+      for (let index = 0; index < 3; index += 1) {
+        const y = distortionTop + ((time * 9 + index * 17) % distortionHeight);
+        context.beginPath();
+        context.moveTo(0, y);
+        context.quadraticCurveTo(state.width * 0.28, y - 3, state.width * 0.52, y);
+        context.quadraticCurveTo(state.width * 0.77, y + 3, state.width, y);
+        context.stroke();
+      }
+    }
+    context.restore();
   }
 
   function drawTrenchRidge(time) {
@@ -956,6 +1075,7 @@
   function drawScene(delta) {
     const time = performance.now() / 1000;
     drawBackground(time);
+    drawDepthZones(time);
     drawMachine();
     drawElectricalSparks();
     if (state.phase === "playing") drawParticles(delta);
@@ -1201,11 +1321,17 @@
       : rotating ? "COASTING" : "STOPPED";
     ui.rotorIndicator.classList.toggle("active", isCurrentFlowing());
     ui.rotorIndicator.classList.toggle("warning", rotating && !isCurrentFlowing());
-    ui.rotorPowerStatus.textContent = isCurrentFlowing()
+    const powerStatus = isCurrentFlowing()
       ? "POWER · DC ACTIVE"
       : state.current ? "POWER · INTERRUPTED" : "POWER · STANDBY";
+    ui.rotorPowerStatus.textContent = state.depth.zone >= 2
+      ? `${powerStatus} · HIGH PRESSURE`
+      : powerStatus;
     ui.rotorPowerStatus.classList.toggle("active", isCurrentFlowing());
-    ui.rotorPowerStatus.classList.toggle("warning", state.current && !isCurrentFlowing());
+    ui.rotorPowerStatus.classList.toggle(
+      "warning",
+      (state.current && !isCurrentFlowing()) || state.depth.zone >= 2
+    );
     ui.rotorMechanicalStatus.textContent = isCurrentFlowing()
       ? "DRIVE · ENGAGED"
       : rotating ? "DRIVE · COASTING" : "DRIVE · LINKED";
@@ -1424,7 +1550,8 @@
       horizontal /= inputLength;
       vertical /= inputLength;
       const desiredX = horizontal * 175;
-      const desiredY = vertical * 175;
+      const pressureFactor = state.depth.zone >= 2 ? 0.65 : state.depth.zone === 1 ? 0.85 : 1;
+      const desiredY = vertical * 175 * pressureFactor;
       const acceleration = 760 * delta;
       player.vx += Math.max(-acceleration, Math.min(acceleration, desiredX - player.vx));
       player.vy += Math.max(-acceleration, Math.min(acceleration, desiredY - player.vy));
@@ -1450,6 +1577,16 @@
       player.y = state.bounds.bottom;
       player.vy = Math.min(0, player.vy);
     }
+    const crushingBoundary = state.depth.areaTop +
+      (state.depth.areaBottom - state.depth.areaTop) * crushingDepthLimit;
+    if (player.y >= crushingBoundary) {
+      player.y = crushingBoundary - 2;
+      player.vy = Math.min(0, player.vy);
+      if (!state.depth.blocked) notify("CRUSHING ZONE · DEPTH GATE LOCKED");
+      state.depth.blocked = true;
+    } else if (player.y < crushingBoundary - 10) {
+      state.depth.blocked = false;
+    }
 
     const speed = Math.hypot(player.vx, player.vy);
     player.moving = speed > 8;
@@ -1472,6 +1609,74 @@
       state.hudTimer = 0;
       updatePositionReadout();
       updateBrushControls();
+    }
+  }
+
+  function updateDepthHud() {
+    const depth = state.depth;
+    const zoneLabels = ["SAFE DEPTH", "DEPTH WARNING", "CRITICAL PRESSURE", "CRUSHING ZONE"];
+    const pressure = depth.pressure;
+    const distanceToCrushingZone = Math.max(
+      0,
+      (depth.areaTop + (depth.areaBottom - depth.areaTop) * crushingDepthLimit - state.player.y) /
+        Math.max(1, depth.areaBottom - depth.areaTop) * pressureDepthRangeMeters
+    );
+
+    ui.depthValue.textContent = `${Math.round(depth.meters).toLocaleString("en-US")} M`;
+    ui.depthZoneValue.textContent = zoneLabels[depth.zone];
+    ui.pressureValue.textContent = `${pressure.toFixed(1)} MPa`;
+    ui.playerSafetyValue.textContent = depth.blocked
+      ? "EDGE LOCKED"
+      : depth.zone >= 2 ? "RETREAT" : depth.zone === 1 ? "CAUTION" : "SAFE";
+    ui.depthHazardValue.textContent = depth.blocked
+      ? "CRUSHING ZONE · RETURN TO SAFE AREA"
+      : `PRESSURE RIDGE · ${Math.round(distanceToCrushingZone)} M BELOW`;
+    ui.depthPressureReadout.classList.toggle("zone-safe", depth.zone === 0 && !depth.blocked);
+    ui.depthPressureReadout.classList.toggle("zone-warning", depth.zone === 1);
+    ui.depthPressureReadout.classList.toggle("zone-critical", depth.zone >= 2 && !depth.blocked);
+    ui.depthPressureReadout.classList.toggle("zone-blocked", depth.blocked);
+    ui.depthPressureReadout.setAttribute(
+      "aria-label",
+      `${zoneLabels[depth.zone]}, ${pressure.toFixed(1)} megapascals, ${
+        depth.blocked ? "crushing zone blocked, return to safe area" : ui.depthHazardValue.textContent
+      }`
+    );
+  }
+
+  function updateDepthSystem(delta, showWarnings = true) {
+    const depth = state.depth;
+    const span = Math.max(1, depth.areaBottom - depth.areaTop);
+    const targetProgress = Math.max(0, Math.min(1, (state.player.y - depth.areaTop) / span));
+    const previousZone = depth.zone;
+    if (!depth.initialized) {
+      depth.progress = targetProgress;
+      depth.initialized = true;
+    } else if (delta > 0) {
+      depth.progress += (targetProgress - depth.progress) * (1 - Math.exp(-3.2 * delta));
+    }
+
+    depth.pressure = baselinePressureMpa + depth.progress * pressureRangeMpa;
+    depth.meters = baselineDepthMeters + depth.progress * pressureDepthRangeMeters;
+    depth.zone = depth.progress >= crushingDepthLimit
+      ? 3
+      : depth.progress >= warningDepthLimit
+        ? 2
+        : depth.progress >= safeDepthLimit ? 1 : 0;
+
+    if (showWarnings) {
+      if (depth.zone > previousZone) {
+        if (depth.zone === 1) notify("DEPTH WARNING · PRESSURE RISING");
+        else if (depth.zone === 2) notify("CRITICAL PRESSURE · RETURN TO SAFE DEPTH");
+        else notify("CRUSHING ZONE · DEPTH GATE LOCKED");
+      } else if (depth.zone === 0 && previousZone > 0) {
+        notify("SAFE DEPTH · PRESSURE NORMALIZED");
+      }
+    }
+
+    depth.hudTimer += delta;
+    if (depth.hudTimer >= 0.1 || delta === 0) {
+      depth.hudTimer %= 0.1;
+      updateDepthHud();
     }
   }
 
@@ -1844,6 +2049,7 @@
     state.phase = "playing";
     ui.title.classList.add("dismissed");
     state.keys.clear();
+    updateDepthSystem(0, false);
     updateHud();
     notify("ALIGN BRUSH 01 WITH BRUSH 02 TO RESTORE CURRENT");
   }
@@ -1888,17 +2094,25 @@
     state.selectedBrush = null;
     state.keys.clear();
     state.player.x = getPlayerSpawnX();
-    state.player.y = state.machine.y + 42 * state.machine.scale;
+    state.player.y = getPlayerSpawnY();
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.walkPhase = 0;
     state.player.bubbleTimer = 0;
+    state.depth.progress = 0;
+    state.depth.pressure = baselinePressureMpa;
+    state.depth.meters = baselineDepthMeters;
+    state.depth.zone = 0;
+    state.depth.blocked = false;
+    state.depth.initialized = false;
+    state.depth.hudTimer = 0;
     state.nearbyTarget = null;
     state.selectedTarget = null;
     state.hoveredTarget = null;
     for (const bubble of state.bubbles) bubble.life = 0;
     for (const spark of state.sparks) spark.life = 0;
     syncElectricalSystem(0, false);
+    updateDepthSystem(0, false);
     clampPlayerToBounds();
     ui.title.classList.add("dismissed");
     ui.pause.hidden = true;
@@ -1911,6 +2125,7 @@
     state.lastFrame = timestamp;
     updatePlayer(delta);
     if (state.phase === "playing") {
+      updateDepthSystem(delta);
       updateBrushMotion(delta);
       const previousSupply = state.electrical.supplyAvailable;
       const previousCurrent = state.electrical.flowing;

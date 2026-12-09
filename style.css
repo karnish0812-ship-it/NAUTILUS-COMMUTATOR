@@ -182,6 +182,19 @@ button { color: inherit; }
 .scene-location { display: flex; flex: 0 0 auto; align-items: center; gap: 9px; }
 .scene-crosshair { color: var(--cyan); font-size: 14px; }
 .scene-divider { width: 22px; height: 1px; background: #5e8386; }
+.depth-pressure-readout { display: flex; flex: 0 1 auto; align-items: center; gap: 7px; padding: 4px 7px; border: 1px solid #62e5e222; background: #061521c9; color: #88a6a8; font: 6px var(--mono); letter-spacing: .035em; white-space: nowrap; }
+.depth-zone-label { display: inline-flex; align-items: center; gap: 5px; }
+.depth-zone-label > i { width: 5px; height: 5px; border: 1px solid #62e5e2; border-radius: 50%; background: #62e5e2; box-shadow: 0 0 6px #62e5e277; }
+.depth-zone-label > b { color: #b7eeea; font-weight: 400; }
+.depth-pressure-readout > b { color: #c3d9d8; font-weight: 400; }
+.depth-pressure-readout.zone-warning { border-color: #e8c17655; }
+.depth-pressure-readout.zone-warning .depth-zone-label > i { border-color: #e8c176; background: #e8c176; box-shadow: 0 0 6px #e8c17677; }
+.depth-pressure-readout.zone-warning .depth-zone-label > b, .depth-pressure-readout.zone-warning #player-safety-value { color: #e8c176; }
+.depth-pressure-readout.zone-critical, .depth-pressure-readout.zone-blocked { border-color: #eb756f66; }
+.depth-pressure-readout.zone-critical .depth-zone-label > i, .depth-pressure-readout.zone-blocked .depth-zone-label > i { border-color: #eb756f; background: #eb756f; box-shadow: 0 0 7px #eb756f88; }
+.depth-pressure-readout.zone-critical .depth-zone-label > b, .depth-pressure-readout.zone-blocked .depth-zone-label > b, .depth-pressure-readout.zone-blocked #player-safety-value { color: #eb8c83; }
+.depth-pressure-readout #depth-hazard-value { color: #789196; }
+.depth-pressure-readout.zone-critical #depth-hazard-value, .depth-pressure-readout.zone-blocked #depth-hazard-value { color: #eb8c83; }
 .player-readouts { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-left: auto; font: 8px var(--mono); letter-spacing: .06em; }
 .player-coordinate { color: #779196; white-space: nowrap; }
 .player-coordinate b { margin-left: 5px; color: #c3d9d8; font-weight: 400; }
@@ -255,7 +268,8 @@ button { color: inherit; }
   .state-value { margin-top: 9px; }
   .state-caption { font-size: 7px; }
   .control-link { font-size: 7px; }
-  .scene-label { align-items: flex-start; margin-top: 11px; }
+  .scene-label { align-items: flex-start; margin-top: 11px; flex-wrap: wrap; }
+  .depth-pressure-readout { order: 2; }
   .player-readouts { width: 100%; justify-content: space-between; gap: 8px; }
   .operator-hint { display: none; }
   .bottom-bar { padding-top: 10px; }
@@ -271,6 +285,7 @@ button { color: inherit; }
   .telemetry-card { padding-right: 10px; padding-left: 10px; }
   .telemetry-label { letter-spacing: .04em; }
   .player-readouts { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .depth-pressure-readout { max-width: 100%; flex-wrap: wrap; gap: 5px; }
   .interaction-readout { flex-wrap: wrap; white-space: normal; }
   .title-panel h2 { font-size: 36px; }
   .title-coordinate, .title-warning { bottom: 19px; font-size: 7px; }
