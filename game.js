@@ -8,6 +8,8 @@
   const ui = {
     title: document.getElementById("title-screen"),
     pause: document.getElementById("pause-screen"),
+    sceneLabel: document.querySelector(".scene-label"),
+    bottomBar: document.querySelector(".bottom-bar"),
     start: document.getElementById("start-button"),
     resume: document.getElementById("resume-button"),
     pauseRestart: document.getElementById("pause-restart-button"),
@@ -21,6 +23,10 @@
     connectionIndicator: document.getElementById("connection-indicator"),
     connectionValue: document.getElementById("connection-value"),
     selectedBrushValue: document.getElementById("selected-brush-value"),
+    selectedBrushOrientation: document.getElementById("selected-brush-orientation"),
+    selectedBrushConnection: document.getElementById("selected-brush-connection"),
+    activeContactCount: document.getElementById("active-contact-count"),
+    disconnectedContactCount: document.getElementById("disconnected-contact-count"),
     brushCounterclockwise: document.getElementById("brush-counterclockwise"),
     brushClockwise: document.getElementById("brush-clockwise"),
     batteryOneValue: document.getElementById("battery-one-value"),
@@ -43,13 +49,17 @@
     toast: document.getElementById("toast")
   };
 
+  const initialBrushPositions = [1, 2];
   const state = {
     phase: "title",
     batteries: [true, true],
     current: false,
     rotorAngle: 0,
     rotorRpm: 0,
-    brushes: [{ position: 0 }, { position: 2 }],
+    brushes: [
+      { position: initialBrushPositions[0], angle: 0, targetAngle: 0, connected: false, moving: false, pulse: 0 },
+      { position: initialBrushPositions[1], angle: Math.PI / 2, targetAngle: Math.PI / 2, connected: true, moving: false, pulse: 0 }
+    ],
     selectedBrush: null,
     particles: [],
     sparks: Array.from({ length: 18 }, () => ({
@@ -89,10 +99,10 @@
   };
   const connectorPoints = [[-89, -68], [89, -68], [-132, 1], [132, 1]];
   const brushPositions = [
-    { x: 0, y: -54, label: "12 O'CLOCK" },
-    { x: 54, y: 0, label: "3 O'CLOCK" },
-    { x: 0, y: 54, label: "6 O'CLOCK" },
-    { x: -54, y: 0, label: "9 O'CLOCK" }
+    { angle: -Math.PI / 2, label: "12 O'CLOCK" },
+    { angle: 0, label: "3 O'CLOCK" },
+    { angle: Math.PI / 2, label: "6 O'CLOCK" },
+    { angle: Math.PI, label: "9 O'CLOCK" }
   ];
   const brushPoints = [{ x: 0, y: -54 }, { x: 0, y: 54 }];
   const batteryCablePoints = [
@@ -105,17 +115,42 @@
   ];
 
   function updateBrushPoint(index) {
-    const position = brushPositions[state.brushes[index].position];
-    brushPoints[index].x = position.x;
-    brushPoints[index].y = position.y;
-    brushCablePoints[index][2][0] = position.x * 0.55;
-    brushCablePoints[index][2][1] = position.y * 0.55;
-    brushCablePoints[index][3][0] = position.x;
-    brushCablePoints[index][3][1] = position.y;
+    const brush = state.brushes[index];
+    brushPoints[index].x = Math.cos(brush.angle) * 54;
+    brushPoints[index].y = Math.sin(brush.angle) * 54;
+    brushCablePoints[index][2][0] = brushPoints[index].x * 0.55;
+    brushCablePoints[index][2][1] = brushPoints[index].y * 0.55;
+    brushCablePoints[index][3][0] = brushPoints[index].x;
+    brushCablePoints[index][3][1] = brushPoints[index].y;
   }
 
   function areBrushContactsAligned() {
     return (state.brushes[0].position + 2) % brushPositions.length === state.brushes[1].position;
+  }
+
+  function getActiveContactCount() {
+    let activeContacts = 0;
+    for (const brush of state.brushes) {
+      if (brush.connected) activeContacts += 1;
+    }
+    return activeContacts;
+  }
+
+  function isAnyBrushMoving() {
+    return state.brushes[0].moving || state.brushes[1].moving;
+  }
+
+  function resetBrushContacts() {
+    for (let index = 0; index < state.brushes.length; index += 1) {
+      const brush = state.brushes[index];
+      brush.position = initialBrushPositions[index];
+      brush.angle = brushPositions[brush.position].angle;
+      brush.targetAngle = brush.angle;
+      brush.connected = index !== 0;
+      brush.moving = false;
+      brush.pulse = 0;
+      updateBrushPoint(index);
+    }
   }
 
   updateBrushPoint(0);
@@ -123,8 +158,11 @@
 
   function updateMachineBounds() {
     state.machine.x = state.width * 0.5;
-    state.machine.y = state.height * 0.65;
-    state.machine.scale = Math.min(state.width / 1100, state.height / 700, 1.15);
+    const sceneBottom = ui.sceneLabel.getBoundingClientRect().bottom;
+    const sceneFloor = ui.bottomBar.getBoundingClientRect().top;
+    const availableHeight = Math.max(120, sceneFloor - sceneBottom - 12);
+    state.machine.y = (sceneBottom + sceneFloor) / 2;
+    state.machine.scale = Math.min(state.width / 1100, state.height / 700, availableHeight / 202, 1.15);
   }
 
   function clampPlayerToBounds() {
@@ -389,40 +427,43 @@
     context.restore();
   }
 
-  function drawBrushContacts() {
+  function drawBrushContacts(time) {
     for (let index = 0; index < state.brushes.length; index += 1) {
+      const brush = state.brushes[index];
       const point = brushPoints[index];
       const target = index === 0 ? "brushOne" : "brushTwo";
       const selected = state.selectedBrush === index;
       const highlighted = selected || state.hoveredTarget === target;
+      const vibration = brush.moving ? Math.sin(time * 70) * 1.2 : 0;
+      const contactY = point.y - 2 + vibration;
       context.save();
       context.lineCap = "round";
-      context.strokeStyle = selected ? "#8ff2e8" : "#769397";
+      context.strokeStyle = highlighted ? "#8ff2e8" : brush.connected ? "#769397" : "#b47f63";
       context.lineWidth = selected ? 5 : 4;
       context.beginPath();
       context.moveTo(0, -2);
-      context.lineTo(point.x * 0.76, point.y * 0.76 - 2);
+      context.lineTo(point.x * 0.76, point.y * 0.76 - 2 + vibration);
       context.stroke();
 
       context.fillStyle = "#182d35";
-      context.strokeStyle = highlighted ? "#8ff2e8" : "#a8bdba";
+      context.strokeStyle = highlighted ? "#8ff2e8" : brush.connected ? "#a8bdba" : "#d49a72";
       context.lineWidth = selected ? 2 : 1;
-      context.shadowBlur = highlighted ? 12 : 0;
+      context.shadowBlur = highlighted ? 10 + Math.sin(time * 8) * 2 : brush.pulse * 8;
       context.shadowColor = "#62e5e2";
       context.beginPath();
-      context.arc(point.x, point.y - 2, 8, 0, Math.PI * 2);
+      context.arc(point.x, contactY, 8 + brush.pulse * 2, 0, Math.PI * 2);
       context.fill();
       context.stroke();
       context.shadowBlur = 0;
-      context.fillStyle = areBrushContactsAligned() ? "#74f0e5" : "#f1ae7d";
+      context.fillStyle = brush.connected ? "#74f0e5" : "#f1ae7d";
       context.beginPath();
-      context.arc(point.x, point.y - 2, 2.5, 0, Math.PI * 2);
+      context.arc(point.x, contactY, 2.5 + brush.pulse, 0, Math.PI * 2);
       context.fill();
       if (highlighted) {
         context.strokeStyle = "#62e5e299";
         context.lineWidth = 1;
         context.beginPath();
-        context.arc(point.x, point.y - 2, 12, 0, Math.PI * 2);
+        context.arc(point.x, contactY, 12, 0, Math.PI * 2);
         context.stroke();
       }
 
@@ -430,7 +471,7 @@
       context.font = "7px monospace";
       context.textAlign = point.x === 0 ? "left" : point.x > 0 ? "left" : "right";
       const labelX = point.x + (point.x === 0 || point.x > 0 ? 10 : -10);
-      const labelY = point.y + (point.y < 0 ? -6 : 8);
+      const labelY = contactY + (point.y < 0 ? -6 : 8);
       context.fillText(`B${index + 1}`, labelX, labelY);
       context.restore();
     }
@@ -486,10 +527,11 @@
   function drawMachine() {
     const { x, y, scale } = state.machine;
     const aligned = areBrushContactsAligned();
-    const active = state.current && state.batteries[0] && state.batteries[1] && aligned;
-    const warning = !aligned;
+    const active = isCurrentFlowing();
+    const warning = !aligned || getActiveContactCount() < state.brushes.length;
+    const vibration = active ? Math.sin(performance.now() * 0.048) * 0.45 : 0;
     context.save();
-    context.translate(x, y);
+    context.translate(x, y + vibration);
     context.scale(scale, scale);
 
     const machineGlow = context.createRadialGradient(0, 0, 15, 0, 0, 260);
@@ -545,7 +587,7 @@
     }
     context.restore();
 
-    drawBrushContacts();
+    drawBrushContacts(performance.now() / 1000);
 
     context.fillStyle = "#07131c";
     context.strokeStyle = active ? "#75e9e1" : "#769095";
@@ -646,7 +688,8 @@
   }
 
   function isCircuitReady() {
-    return state.batteries[0] && state.batteries[1] && areBrushContactsAligned();
+    return state.batteries[0] && state.batteries[1] &&
+      getActiveContactCount() === state.brushes.length && areBrushContactsAligned();
   }
 
   function isCurrentFlowing() {
@@ -717,7 +760,9 @@
       status = isPlayerNear("commutator")
         ? `BRUSH ${brushNumber} SELECTED · ${label}`
         : `APPROACH: BRUSH CONTACT ${brushNumber}`;
-      hint = isPlayerNear("commutator") ? "Q / E TURN · TAB SELECT" : "MOVE CLOSER TO THE COMMUTATOR";
+      hint = isAnyBrushMoving()
+        ? "CONTACT MOVING · PLEASE WAIT"
+        : isPlayerNear("commutator") ? "Q / E TURN · TAB SELECT" : "MOVE CLOSER TO THE COMMUTATOR";
     } else if (nearest || (state.selectedTarget && isPlayerNear(state.selectedTarget))) {
       const availableTarget = state.selectedTarget && isPlayerNear(state.selectedTarget)
         ? state.selectedTarget
@@ -747,17 +792,41 @@
 
   function updateBrushControls() {
     const selected = state.selectedBrush;
-    const brushIsReachable = selected !== null && isPlayerNear("commutator") && state.phase === "playing";
+    const selectedBrush = selected === null ? null : state.brushes[selected];
+    const brushIsReachable = selectedBrush !== null && !isAnyBrushMoving() &&
+      isPlayerNear("commutator") && state.phase === "playing";
     const brushOnePosition = brushPositions[state.brushes[0].position].label;
     const brushTwoPosition = brushPositions[state.brushes[1].position].label;
-    const connectionStatus = areBrushContactsAligned() ? "CONTACTS ALIGNED" : "CONTACTS MISALIGNED";
+    const activeContacts = getActiveContactCount();
+    const disconnectedContacts = state.brushes.length - activeContacts;
+    const connectionStatus = !areBrushContactsAligned()
+      ? "CONTACTS MISALIGNED"
+      : disconnectedContacts ? "CONTACT DISCONNECTED" : "CONTACTS ALIGNED";
     const selectedStatus = selected === null ? "SELECT CONTACT" : `BRUSH 0${selected + 1} SELECTED`;
+    const selectedOrientation = selectedBrush === null
+      ? "NO CONTACT SELECTED"
+      : `BRUSH 0${selected + 1} · ${brushPositions[selectedBrush.position].label}`;
+    const selectedConnection = selectedBrush === null
+      ? "—"
+      : selectedBrush.moving ? "MOVING" : selectedBrush.connected ? "CONNECTED" : "DISCONNECTED";
     if (ui.brushOnePosition.textContent !== brushOnePosition) ui.brushOnePosition.textContent = brushOnePosition;
     if (ui.brushTwoPosition.textContent !== brushTwoPosition) ui.brushTwoPosition.textContent = brushTwoPosition;
     if (ui.connectionValue.textContent !== connectionStatus) ui.connectionValue.textContent = connectionStatus;
     if (ui.selectedBrushValue.textContent !== selectedStatus) ui.selectedBrushValue.textContent = selectedStatus;
-    ui.connectionIndicator.classList.toggle("active", areBrushContactsAligned());
-    ui.connectionIndicator.classList.toggle("warning", !areBrushContactsAligned());
+    if (ui.selectedBrushOrientation.textContent !== selectedOrientation) {
+      ui.selectedBrushOrientation.textContent = selectedOrientation;
+    }
+    if (ui.selectedBrushConnection.textContent !== selectedConnection) {
+      ui.selectedBrushConnection.textContent = selectedConnection;
+    }
+    if (ui.activeContactCount.textContent !== String(activeContacts).padStart(2, "0")) {
+      ui.activeContactCount.textContent = String(activeContacts).padStart(2, "0");
+    }
+    if (ui.disconnectedContactCount.textContent !== String(disconnectedContacts).padStart(2, "0")) {
+      ui.disconnectedContactCount.textContent = String(disconnectedContacts).padStart(2, "0");
+    }
+    ui.connectionIndicator.classList.toggle("active", isCircuitReady());
+    ui.connectionIndicator.classList.toggle("warning", !isCircuitReady());
     ui.brushCounterclockwise.disabled = !brushIsReachable;
     ui.brushClockwise.disabled = !brushIsReachable;
     updateRotorReadout();
@@ -822,6 +891,35 @@
     }
   }
 
+  function updateBrushMotion(delta) {
+    let completedRotation = false;
+    for (let index = 0; index < state.brushes.length; index += 1) {
+      const brush = state.brushes[index];
+      brush.pulse = Math.max(0, brush.pulse - delta * 2.5);
+      if (!brush.moving) continue;
+      const remaining = brush.targetAngle - brush.angle;
+      brush.angle += remaining * (1 - Math.exp(-14 * delta));
+      if (Math.abs(remaining) < 0.012) {
+        brush.angle = brush.targetAngle;
+        brush.moving = false;
+        brush.pulse = 1;
+        completedRotation = true;
+      }
+      updateBrushPoint(index);
+    }
+
+    if (completedRotation && areBrushContactsAligned()) {
+      for (const brush of state.brushes) {
+        brush.connected = true;
+        brush.pulse = 1;
+      }
+      updateHud();
+      notify("BRUSH CONTACTS ALIGNED · CONNECTIONS RESTORED");
+    } else if (completedRotation) {
+      updateHud();
+    }
+  }
+
   function selectBrush(index) {
     if (state.phase !== "playing") return;
     state.selectedBrush = index;
@@ -845,23 +943,25 @@
       notify("MOVE CLOSER TO THE COMMUTATOR");
       return;
     }
-
-    const wasAligned = areBrushContactsAligned();
     const brush = state.brushes[index];
+    if (isAnyBrushMoving()) {
+      notify("BRUSH CONTACT STILL MOVING");
+      return;
+    }
+
     brush.position = (brush.position + direction + brushPositions.length) % brushPositions.length;
-    updateBrushPoint(index);
+    brush.targetAngle += direction * Math.PI / 2;
+    brush.moving = true;
+    brush.connected = false;
+    brush.pulse = 1;
     const aligned = areBrushContactsAligned();
     spawnContactSparks(index, !aligned);
-    if (!aligned) state.current = false;
+    state.current = false;
     updateHud();
 
-    if (aligned && !wasAligned) {
-      notify("BRUSH CONTACTS ALIGNED · CIRCUIT READY");
-    } else if (!aligned && wasAligned) {
-      notify("WARNING: BRUSH CONTACTS MISALIGNED");
-    } else {
-      notify(`BRUSH 0${index + 1} ROTATED ${direction > 0 ? "CLOCKWISE" : "COUNTERCLOCKWISE"}`);
-    }
+    notify(aligned
+      ? `BRUSH 0${index + 1} SWITCHING · CIRCUIT WILL RECONNECT`
+      : `WARNING: BRUSH 0${index + 1} DISCONNECTED WHILE SWITCHING`);
   }
 
   function updatePlayer(delta) {
@@ -972,8 +1072,10 @@
       notify("BOTH BATTERIES MUST BE ONLINE");
       return;
     }
-    if (enabled && !areBrushContactsAligned()) {
-      notify("WARNING: BRUSH CONTACTS MISALIGNED");
+    if (enabled && !isCircuitReady()) {
+      notify(!areBrushContactsAligned()
+        ? "WARNING: BRUSH CONTACTS MISALIGNED"
+        : "WARNING: BRUSH CONTACTS NOT FULLY SEATED");
       return;
     }
     state.current = enabled;
@@ -1021,6 +1123,7 @@
     ui.title.classList.add("dismissed");
     state.keys.clear();
     updateHud();
+    notify("ALIGN BRUSH 01 WITH BRUSH 02 TO RESTORE CURRENT");
   }
 
   function pauseGame() {
@@ -1043,10 +1146,7 @@
     state.current = false;
     state.rotorAngle = 0;
     state.rotorRpm = 0;
-    state.brushes[0].position = 0;
-    state.brushes[1].position = 2;
-    updateBrushPoint(0);
-    updateBrushPoint(1);
+    resetBrushContacts();
     state.selectedBrush = null;
     state.keys.clear();
     state.player.x = getPlayerSpawnX();
@@ -1064,7 +1164,7 @@
     ui.title.classList.add("dismissed");
     ui.pause.hidden = true;
     updateHud();
-    notify("SYSTEM REINITIALIZED");
+    notify("SYSTEM REINITIALIZED · ALIGN BRUSH CONTACTS");
   }
 
   function frame(timestamp) {
@@ -1072,6 +1172,7 @@
     state.lastFrame = timestamp;
     updatePlayer(delta);
     if (state.phase === "playing") {
+      updateBrushMotion(delta);
       const targetRpm = isCurrentFlowing() ? 120 : 0;
       const response = targetRpm > state.rotorRpm ? 2.8 : 4.5;
       state.rotorRpm += (targetRpm - state.rotorRpm) * (1 - Math.exp(-response * delta));
@@ -1104,11 +1205,7 @@
     if (target) {
       if (target === "brushOne" || target === "brushTwo") {
         const index = target === "brushOne" ? 0 : 1;
-        if (state.selectedBrush === index && isPlayerNear("commutator")) {
-          rotateSelectedBrush(1);
-        } else {
-          selectBrush(index);
-        }
+        selectBrush(index);
       } else {
         interactWithTarget(target);
       }
