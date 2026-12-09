@@ -18,6 +18,18 @@
     batteryOne: document.getElementById("battery-one-control"),
     batteryTwo: document.getElementById("battery-two-control"),
     current: document.getElementById("current-control"),
+    currentControlLabel: document.getElementById("current-control-label"),
+    currentDirection: document.getElementById("current-direction"),
+    circuitStatus: document.getElementById("circuit-status"),
+    activeNodeCount: document.getElementById("active-node-count"),
+    inactiveNodeCount: document.getElementById("inactive-node-count"),
+    electricalNodes: [
+      document.getElementById("node-battery-one"),
+      document.getElementById("node-brush-one"),
+      document.getElementById("node-rotor"),
+      document.getElementById("node-brush-two"),
+      document.getElementById("node-battery-two")
+    ],
     brushOnePosition: document.getElementById("brush-one-position"),
     brushTwoPosition: document.getElementById("brush-two-position"),
     connectionIndicator: document.getElementById("connection-indicator"),
@@ -54,6 +66,17 @@
     phase: "title",
     batteries: [true, true],
     current: false,
+    electrical: {
+      flowOffset: 0,
+      circuitConnected: false,
+      contactsConnected: false,
+      incorrectConnection: true,
+      supplyAvailable: true,
+      flowing: false,
+      nodes: [false, false, false, false, false],
+      activeNodeCount: 0,
+      inactiveNodeCount: 5
+    },
     rotorAngle: 0,
     rotorRpm: 0,
     brushes: [
@@ -104,6 +127,7 @@
     { angle: Math.PI / 2, label: "6 O'CLOCK" },
     { angle: Math.PI, label: "9 O'CLOCK" }
   ];
+  const electricalNodeLabels = ["BATTERY 01", "BRUSH 01", "ROTOR", "BRUSH 02", "BATTERY 02"];
   const brushPoints = [{ x: 0, y: -54 }, { x: 0, y: 54 }];
   const batteryCablePoints = [
     [[-181, 1], [-132, 1], [-132, -68], [-88, -68]],
@@ -134,6 +158,31 @@
       if (brush.connected) activeContacts += 1;
     }
     return activeContacts;
+  }
+
+  function syncElectricalSystem(delta = 0, showTransitionSparks = true) {
+    const electrical = state.electrical;
+    const previouslyFlowing = electrical.flowing;
+    const contactsConnected = state.brushes.every((brush) => brush.connected && !brush.moving);
+    const incorrectConnection = !areBrushContactsAligned();
+    const circuitConnected = contactsConnected && !incorrectConnection;
+    const supplyAvailable = state.batteries[0] && state.batteries[1];
+
+    electrical.contactsConnected = contactsConnected;
+    electrical.incorrectConnection = incorrectConnection;
+    electrical.circuitConnected = circuitConnected;
+    electrical.supplyAvailable = supplyAvailable;
+    const flowing = state.current && isCircuitReady();
+    electrical.flowing = flowing;
+    if (flowing) electrical.flowOffset = (electrical.flowOffset + delta * 42) % 18;
+    if (flowing !== previouslyFlowing) {
+      for (let index = 0; index < electrical.nodes.length; index += 1) {
+        electrical.nodes[index] = flowing;
+      }
+      electrical.activeNodeCount = flowing ? electrical.nodes.length : 0;
+      electrical.inactiveNodeCount = electrical.nodes.length - electrical.activeNodeCount;
+      if (showTransitionSparks) spawnElectricalSparks(!flowing);
+    }
   }
 
   function isAnyBrushMoving() {
@@ -405,7 +454,7 @@
     context.restore();
   }
 
-  function drawCable(points, energized, warning) {
+  function drawCable(points, energized, warning, direction) {
     context.save();
     context.beginPath();
     context.moveTo(points[0][0], points[0][1]);
@@ -424,6 +473,20 @@
       context.shadowColor = warning ? "#f1ae7d" : "#62e5e2";
     }
     context.stroke();
+    if (energized) {
+      context.beginPath();
+      context.moveTo(points[0][0], points[0][1]);
+      for (let index = 1; index < points.length; index += 1) {
+        context.lineTo(points[index][0], points[index][1]);
+      }
+      context.setLineDash([3, 8]);
+      context.lineDashOffset = -state.electrical.flowOffset * direction;
+      context.strokeStyle = "#d5fffa";
+      context.lineWidth = 1.2;
+      context.shadowBlur = 7;
+      context.shadowColor = "#62e5e2";
+      context.stroke();
+    }
     context.restore();
   }
 
@@ -526,9 +589,9 @@
 
   function drawMachine() {
     const { x, y, scale } = state.machine;
-    const aligned = areBrushContactsAligned();
+    const electrical = state.electrical;
     const active = isCurrentFlowing();
-    const warning = !aligned || getActiveContactCount() < state.brushes.length;
+    const warning = electrical.incorrectConnection || !electrical.contactsConnected;
     const vibration = active ? Math.sin(performance.now() * 0.048) * 0.45 : 0;
     context.save();
     context.translate(x, y + vibration);
@@ -540,8 +603,8 @@
     context.fillStyle = machineGlow;
     context.fillRect(-280, -250, 560, 500);
 
-    drawCable(batteryCablePoints[0], state.batteries[0] && active, warning);
-    drawCable(batteryCablePoints[1], state.batteries[1] && active, warning);
+    drawCable(batteryCablePoints[0], state.batteries[0] && active, warning, 1);
+    drawCable(batteryCablePoints[1], state.batteries[1] && active, warning, -1);
 
     drawBattery(-210, 0, 1, state.batteries[0], isTargetHighlighted("batteryOne"));
     drawBattery(210, 0, 2, state.batteries[1], isTargetHighlighted("batteryTwo"));
@@ -557,8 +620,8 @@
     context.lineWidth = 1;
     context.strokeRect(-101, -89, 202, 178);
 
-    drawCable(brushCablePoints[0], active, warning);
-    drawCable(brushCablePoints[1], active, warning);
+    drawCable(brushCablePoints[0], active && state.brushes[0].connected, warning, 1);
+    drawCable(brushCablePoints[1], active && state.brushes[1].connected, warning, -1);
 
     context.fillStyle = "#a9c1c0";
     context.textAlign = "center";
@@ -613,10 +676,18 @@
     context.stroke();
     context.fillStyle = active ? "#62e5e2" : "#819396";
     context.font = "8px monospace";
-    context.fillText(active ? "DC CURRENT" : aligned ? "CIRCUIT OPEN" : "CONTACT ERROR", 0, 82);
+    context.fillText(active
+      ? "DC CURRENT  B1 → B2"
+      : electrical.incorrectConnection
+        ? "INCORRECT CONTACT"
+        : !electrical.contactsConnected
+          ? "CIRCUIT OPEN"
+          : state.current && !electrical.supplyAvailable
+            ? "SUPPLY INTERRUPTED"
+            : "CIRCUIT STANDBY", 0, 82);
 
     for (const [px, py] of connectorPoints) {
-      context.fillStyle = active ? "#74f0e5" : "#52666c";
+      context.fillStyle = active ? "#74f0e5" : warning ? "#f1ae7d" : "#52666c";
       context.beginPath();
       context.arc(px, py, active ? 3 : 2, 0, Math.PI * 2);
       context.fill();
@@ -688,12 +759,11 @@
   }
 
   function isCircuitReady() {
-    return state.batteries[0] && state.batteries[1] &&
-      getActiveContactCount() === state.brushes.length && areBrushContactsAligned();
+    return state.electrical.circuitConnected && state.electrical.supplyAvailable;
   }
 
   function isCurrentFlowing() {
-    return state.current && isCircuitReady();
+    return state.electrical.flowing;
   }
 
   function getInteractionTarget() {
@@ -825,11 +895,60 @@
     if (ui.disconnectedContactCount.textContent !== String(disconnectedContacts).padStart(2, "0")) {
       ui.disconnectedContactCount.textContent = String(disconnectedContacts).padStart(2, "0");
     }
-    ui.connectionIndicator.classList.toggle("active", isCircuitReady());
-    ui.connectionIndicator.classList.toggle("warning", !isCircuitReady());
+    ui.connectionIndicator.classList.toggle("active", state.electrical.circuitConnected);
+    ui.connectionIndicator.classList.toggle("warning", !state.electrical.circuitConnected);
     ui.brushCounterclockwise.disabled = !brushIsReachable;
     ui.brushClockwise.disabled = !brushIsReachable;
     updateRotorReadout();
+  }
+
+  function updateElectricalHud() {
+    const electrical = state.electrical;
+    const active = electrical.flowing;
+    const currentInterrupted = state.current && !active;
+    const circuitLabel = electrical.incorrectConnection
+      ? "INCORRECT CONNECTION"
+      : electrical.contactsConnected ? "CIRCUIT CONNECTED" : "CIRCUIT OPEN";
+    let caption;
+    if (active) {
+      caption = "Direct current flowing · B1 → B2";
+    } else if (currentInterrupted) {
+      caption = electrical.incorrectConnection
+        ? "Brush arrangement incorrect · current interrupted"
+        : !electrical.contactsConnected
+          ? "Brush contact open · current interrupted"
+          : "Battery supply interrupted";
+    } else if (electrical.incorrectConnection) {
+      caption = "Align brush contacts to close the circuit";
+    } else if (!electrical.contactsConnected) {
+      caption = "Brush contact open · circuit disconnected";
+    } else if (!electrical.supplyAvailable) {
+      caption = "Restore both battery supplies";
+    } else {
+      caption = "Circuit connected · engage direct current";
+    }
+
+    ui.currentIndicator.classList.toggle("active", active);
+    ui.currentIndicator.classList.toggle("warning", currentInterrupted);
+    ui.currentValue.textContent = active ? "FLOWING" : currentInterrupted ? "INTERRUPTED" : "STANDBY";
+    ui.currentCaption.textContent = caption;
+    ui.currentControlLabel.textContent = state.current ? "DISENGAGE CURRENT" : "ENGAGE CIRCUIT";
+    ui.current.setAttribute("aria-pressed", String(state.current));
+    ui.current.setAttribute("aria-label", state.current ? "Disengage direct current" : "Engage direct current");
+    ui.currentDirection.textContent = "BATTERY 01 → ROTOR → BATTERY 02";
+    ui.circuitStatus.textContent = circuitLabel;
+    ui.circuitStatus.classList.toggle("connected", electrical.circuitConnected);
+    ui.circuitStatus.classList.toggle("warning", !electrical.circuitConnected);
+    ui.activeNodeCount.textContent = String(electrical.activeNodeCount).padStart(2, "0");
+    ui.inactiveNodeCount.textContent = String(electrical.inactiveNodeCount).padStart(2, "0");
+    for (let index = 0; index < ui.electricalNodes.length; index += 1) {
+      const node = ui.electricalNodes[index];
+      const nodeActive = electrical.nodes[index];
+      const brushIndex = index === 1 ? 0 : index === 3 ? 1 : -1;
+      node.classList.toggle("active", nodeActive);
+      node.classList.toggle("warning", brushIndex !== -1 && !state.brushes[brushIndex].connected);
+      node.setAttribute("aria-label", `${electricalNodeLabels[index]} node ${nodeActive ? "active" : "inactive"}`);
+    }
   }
 
   function updateRotorReadout() {
@@ -882,6 +1001,30 @@
     }
   }
 
+  function spawnElectricalSparks(warning) {
+    const scale = state.machine.scale;
+    const points = [
+      { x: state.machine.x - 181 * scale, y: state.machine.y },
+      { x: state.machine.x + brushPoints[0].x * scale, y: state.machine.y + (brushPoints[0].y - 2) * scale },
+      { x: state.machine.x, y: state.machine.y - 2 * scale },
+      { x: state.machine.x + brushPoints[1].x * scale, y: state.machine.y + (brushPoints[1].y - 2) * scale },
+      { x: state.machine.x + 181 * scale, y: state.machine.y }
+    ];
+    for (const point of points) {
+      for (let count = 0; count < 2; count += 1) {
+        const spark = state.sparks[state.sparkIndex];
+        state.sparkIndex = (state.sparkIndex + 1) % state.sparks.length;
+        spark.x = point.x;
+        spark.y = point.y;
+        spark.vx = random(-48, 48);
+        spark.vy = random(-48, 48);
+        spark.life = random(0.2, 0.46);
+        spark.radius = random(1, 2.4);
+        spark.warning = warning;
+      }
+    }
+  }
+
   function updateContactSparks(delta) {
     for (const spark of state.sparks) {
       if (spark.life <= 0) continue;
@@ -908,15 +1051,19 @@
       updateBrushPoint(index);
     }
 
-    if (completedRotation && areBrushContactsAligned()) {
+    if (!completedRotation) return;
+    if (areBrushContactsAligned()) {
       for (const brush of state.brushes) {
         brush.connected = true;
         brush.pulse = 1;
       }
-      updateHud();
-      notify("BRUSH CONTACTS ALIGNED · CONNECTIONS RESTORED");
-    } else if (completedRotation) {
-      updateHud();
+    }
+    syncElectricalSystem();
+    updateHud();
+    if (areBrushContactsAligned()) {
+      notify(state.electrical.flowing
+        ? "DIRECT CURRENT RESTORED · ROTOR ENGAGED"
+        : "BRUSH CONTACTS ALIGNED · CONNECTIONS RESTORED");
     }
   }
 
@@ -943,12 +1090,14 @@
       notify("MOVE CLOSER TO THE COMMUTATOR");
       return;
     }
+
     const brush = state.brushes[index];
     if (isAnyBrushMoving()) {
       notify("BRUSH CONTACT STILL MOVING");
       return;
     }
 
+    const currentWasFlowing = state.electrical.flowing;
     brush.position = (brush.position + direction + brushPositions.length) % brushPositions.length;
     brush.targetAngle += direction * Math.PI / 2;
     brush.moving = true;
@@ -956,12 +1105,14 @@
     brush.pulse = 1;
     const aligned = areBrushContactsAligned();
     spawnContactSparks(index, !aligned);
-    state.current = false;
+    syncElectricalSystem();
     updateHud();
 
-    notify(aligned
-      ? `BRUSH 0${index + 1} SWITCHING · CIRCUIT WILL RECONNECT`
-      : `WARNING: BRUSH 0${index + 1} DISCONNECTED WHILE SWITCHING`);
+    notify(currentWasFlowing
+      ? `CURRENT INTERRUPTED · BRUSH 0${index + 1} SWITCHING`
+      : aligned
+        ? `BRUSH 0${index + 1} SWITCHING · CIRCUIT WILL CLOSE`
+        : `INCORRECT CONNECTION · BRUSH 0${index + 1} OPEN`);
   }
 
   function updatePlayer(delta) {
@@ -1041,19 +1192,11 @@
       button.setAttribute("aria-pressed", String(online));
     }
 
+    updateElectricalHud();
     const active = isCurrentFlowing();
-    ui.currentIndicator.classList.toggle("active", active);
-    ui.currentValue.textContent = active ? "FLOWING" : "STANDBY";
-    ui.currentCaption.textContent = active
-      ? "Direct current flowing through the commutator"
-      : !areBrushContactsAligned()
-        ? "Brush contacts misaligned · circuit open"
-        : !state.batteries[0] || !state.batteries[1]
-          ? "Restore both batteries to power the circuit"
-          : "Contacts aligned · engage the circuit";
     ui.gameStatusRing.classList.toggle("active", state.phase === "playing");
     ui.gameStatus.textContent = state.phase === "playing"
-      ? active ? "CURRENT RESTORED" : "DIVE IN PROGRESS"
+      ? active ? "CURRENT RESTORED" : state.current ? "CURRENT INTERRUPTED" : "DIVE IN PROGRESS"
       : state.phase === "paused" ? "DIVE PAUSED" : state.phase === "title" ? "AWAITING OPERATOR" : "SYSTEM STANDBY";
     updateInteractionHud();
     updatePositionReadout();
@@ -1068,18 +1211,20 @@
   }
 
   function setCurrent(enabled) {
-    if (enabled && (!state.batteries[0] || !state.batteries[1])) {
-      notify("BOTH BATTERIES MUST BE ONLINE");
-      return;
-    }
-    if (enabled && !isCircuitReady()) {
-      notify(!areBrushContactsAligned()
-        ? "WARNING: BRUSH CONTACTS MISALIGNED"
-        : "WARNING: BRUSH CONTACTS NOT FULLY SEATED");
-      return;
-    }
     state.current = enabled;
+    syncElectricalSystem();
     updateHud();
+    if (!enabled) {
+      notify("DIRECT CURRENT DISENGAGED");
+    } else if (state.electrical.flowing) {
+      notify("DIRECT CURRENT ACTIVATED · B1 → B2");
+    } else if (state.electrical.incorrectConnection) {
+      notify("CURRENT ARMED · INCORRECT BRUSH CONNECTION");
+    } else if (!state.electrical.contactsConnected) {
+      notify("CURRENT ARMED · CIRCUIT OPEN");
+    } else {
+      notify("CURRENT ARMED · BATTERY SUPPLY REQUIRED");
+    }
   }
 
   function interactWithTarget(target) {
@@ -1099,11 +1244,7 @@
       return;
     }
     if (target === "commutator") {
-      const previousCurrent = state.current;
       setCurrent(!state.current);
-      if (state.current !== previousCurrent) {
-        notify(state.current ? "COMMUTATOR CURRENT ENGAGED" : "COMMUTATOR CURRENT DISENGAGED");
-      }
     } else {
       toggleBattery(target === "batteryOne" ? 0 : 1);
     }
@@ -1111,10 +1252,15 @@
   }
 
   function toggleBattery(index) {
+    const wasFlowing = state.electrical.flowing;
     state.batteries[index] = !state.batteries[index];
-    if (!state.batteries[index]) state.current = false;
+    syncElectricalSystem();
     updateHud();
-    notify(`BATTERY 0${index + 1} ${state.batteries[index] ? "ONLINE" : "OFFLINE"}`);
+    notify(state.batteries[index] && !wasFlowing && state.electrical.flowing
+      ? `BATTERY 0${index + 1} ONLINE · CURRENT RESTORED`
+      : !state.batteries[index] && wasFlowing
+        ? `BATTERY 0${index + 1} OFFLINE · CURRENT INTERRUPTED`
+        : `BATTERY 0${index + 1} ${state.batteries[index] ? "ONLINE" : "OFFLINE"}`);
   }
 
   function startGame() {
@@ -1144,6 +1290,7 @@
     state.phase = "playing";
     state.batteries = [true, true];
     state.current = false;
+    state.electrical.flowOffset = 0;
     state.rotorAngle = 0;
     state.rotorRpm = 0;
     resetBrushContacts();
@@ -1160,6 +1307,7 @@
     state.hoveredTarget = null;
     for (const bubble of state.bubbles) bubble.life = 0;
     for (const spark of state.sparks) spark.life = 0;
+    syncElectricalSystem(0, false);
     clampPlayerToBounds();
     ui.title.classList.add("dismissed");
     ui.pause.hidden = true;
@@ -1173,6 +1321,7 @@
     updatePlayer(delta);
     if (state.phase === "playing") {
       updateBrushMotion(delta);
+      syncElectricalSystem(delta);
       const targetRpm = isCurrentFlowing() ? 120 : 0;
       const response = targetRpm > state.rotorRpm ? 2.8 : 4.5;
       state.rotorRpm += (targetRpm - state.rotorRpm) * (1 - Math.exp(-response * delta));
@@ -1279,6 +1428,7 @@
     if (document.hidden && state.phase === "playing") pauseGame();
   });
 
+  syncElectricalSystem();
   resize();
   updateHud();
   window.requestAnimationFrame(frame);

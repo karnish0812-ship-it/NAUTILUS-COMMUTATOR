@@ -49,7 +49,28 @@
           <span class="telemetry-label">ELECTRICAL CURRENT</span>
           <div class="state-value"><span id="current-indicator" class="state-light"></span><b id="current-value">STANDBY</b></div>
           <div class="state-caption" id="current-caption">Awaiting circuit input</div>
-          <button class="control-link" id="current-control" type="button">ENGAGE CIRCUIT <span>↗</span></button>
+          <div class="electrical-readout">
+            <div class="current-direction"><span>DC PATH</span><b id="current-direction">BATTERY 01 → ROTOR → BATTERY 02</b></div>
+            <div class="electrical-node-chain" role="list" aria-label="Direct current node states">
+              <span class="electrical-node" id="node-battery-one" role="listitem" aria-label="Battery 01 node inactive"><i></i>B1</span>
+              <span class="node-arrow" aria-hidden="true">›</span>
+              <span class="electrical-node" id="node-brush-one" role="listitem" aria-label="Brush 01 node inactive"><i></i>BR1</span>
+              <span class="node-arrow" aria-hidden="true">›</span>
+              <span class="electrical-node" id="node-rotor" role="listitem" aria-label="Rotor node inactive"><i></i>RTR</span>
+              <span class="node-arrow" aria-hidden="true">›</span>
+              <span class="electrical-node" id="node-brush-two" role="listitem" aria-label="Brush 02 node inactive"><i></i>BR2</span>
+              <span class="node-arrow" aria-hidden="true">›</span>
+              <span class="electrical-node" id="node-battery-two" role="listitem" aria-label="Battery 02 node inactive"><i></i>B2</span>
+            </div>
+            <div class="node-counts">
+              <span>ACTIVE NODES <b id="active-node-count">00</b></span>
+              <span>INACTIVE <b id="inactive-node-count">05</b></span>
+            </div>
+            <div class="circuit-status warning" id="circuit-status" role="status" aria-live="polite">INCORRECT CONNECTION</div>
+          </div>
+          <button class="control-link" id="current-control" type="button" aria-pressed="false">
+            <span id="current-control-label">ENGAGE CIRCUIT</span><span>↗</span>
+          </button>
         </article>
         <article class="telemetry-card status-card rotor-card">
           <span class="telemetry-label">ROTOR STATUS</span>
