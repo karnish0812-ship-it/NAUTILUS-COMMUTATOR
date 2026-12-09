@@ -32,6 +32,7 @@
     nodeStatus: document.getElementById("level-two-node-status"),
     stationOneStatus: document.getElementById("station-one-status"),
     stationTwoStatus: document.getElementById("station-two-status"),
+    stationThreeRow: document.getElementById("station-three-row"),
     dashReadout: document.getElementById("dash-readout"),
     dashStatus: document.getElementById("dash-status"),
     dashControl: document.getElementById("dash-control"),
@@ -138,12 +139,24 @@
     levelTimeLabel: document.getElementById("level-time-label"),
     levelTimeValue: document.getElementById("level-time-value"),
     levelFourReadout: document.getElementById("level-four-readout"),
+    levelFiveReadout: document.getElementById("level-five-readout"),
+    levelFiveStage: document.getElementById("level-five-stage"),
+    stationThreeStatus: document.getElementById("station-three-status"),
     levelFourRotorOne: document.getElementById("level-four-rotor-one"),
     levelFourRotorTwo: document.getElementById("level-four-rotor-two"),
     levelFourSync: document.getElementById("level-four-sync"),
     levelFourOverdrive: document.getElementById("level-four-overdrive"),
     levelFourCooldown: document.getElementById("level-four-cooldown"),
     overdriveControl: document.getElementById("overdrive-control"),
+    levelFiveRotorOne: document.getElementById("level-five-rotor-one"),
+    levelFiveRotorTwo: document.getElementById("level-five-rotor-two"),
+    levelFiveRotorThree: document.getElementById("level-five-rotor-three"),
+    levelFiveMaster: document.getElementById("level-five-master"),
+    levelFiveSync: document.getElementById("level-five-sync"),
+    levelFiveOverdrive: document.getElementById("level-five-overdrive"),
+    levelFiveCooldown: document.getElementById("level-five-cooldown"),
+    levelFiveOverdriveControl: document.getElementById("level-five-overdrive-control"),
+    victoryLevelList: document.getElementById("victory-level-list"),
     overdriveHint: document.getElementById("overdrive-hint"),
     playerPositionX: document.getElementById("player-position-x"),
     playerPositionY: document.getElementById("player-position-y"),
@@ -291,7 +304,8 @@
       powerManaged: false,
       tutorialTimer: 0
     },
-    levelFour: null
+    levelFour: null,
+    levelFive: null
   };
 
   function createLevelFourState() {
@@ -317,10 +331,37 @@
     };
   }
 
+  function createLevelFiveState() {
+    return {
+      stage: 0,
+      elapsed: 0,
+      objectiveHold: 0,
+      objectiveDuration: 10,
+      depletionTimer: 0,
+      powerManaged: false,
+      reachedWarningDepth: false,
+      returnedToSafeDepth: false,
+      reachedWarningBand: false,
+      hazardTimer: 20,
+      hazardWarning: false,
+      hazardPulse: 0,
+      hazardCount: 0,
+      overdriveActive: false,
+      overdriveRemaining: 0,
+      overdriveCooldown: 0,
+      overdriveUsed: false,
+      masterActivated: false,
+      visitedStations: [false, false, false],
+      rotorThree: { x: 0, y: 0, angle: 0, rpm: 0, targetRpm: 150, direction: 1 },
+      tutorialTimer: 0
+    };
+  }
+
   state.levelFour = createLevelFourState();
+  state.levelFive = createLevelFiveState();
   const random = (min, max) => min + Math.random() * (max - min);
   const isRelayLevel = () => state.level.number === 2 ||
-    state.level.number === 3 || state.level.number === 4;
+    state.level.number === 3 || state.level.number === 4 || state.level.number === 5;
   const batteryChargeRate = 4.5;
   const baselineDepthMeters = 4820;
   const baselinePressureMpa = 48.2;
@@ -345,7 +386,9 @@
     gearOne: "DRIVE GEAR 01",
     gearTwo: "DRIVE GEAR 02",
     rotorTwo: "ROTOR 02",
+    rotorThree: "ROTOR 03",
     stationTwo: "COMMUTATOR STATION 02",
+    stationThree: "COMMUTATOR STATION 03",
     depthGate: "CRUSHING DEPTH GATE",
     trenchBoundary: "TRENCH BOUNDARY"
   };
@@ -502,8 +545,33 @@
     { title: "MAINTAIN FACILITY OUTPUT", copy: "Hold both connected rotors synchronized above 150 RPM with safe pressure and usable reserves.", requirement: "Maintain dual-rotor output for six seconds.", target: "rotor" },
     { title: "REACH THE COMPLETION GANTRY", copy: "Keep the facility powered and move to the marked upper-right completion gantry.", requirement: "Reach the gantry with output stable.", target: null }
   ];
+  const levelFiveObjectives = [
+    { title: "ENTER THE ABYSSAL FACILITY", copy: "The deepest trench facility is under extreme pressure. Locate the master control and note all three station markers.", requirement: "Facility systems initialized.", target: null },
+    { title: "LOCATE THE MASTER CONTROL", copy: "Approach the central assembly. Its master commutator will remain locked until the supporting network is restored.", requirement: "Reach the central control area.", target: "commutator" },
+    { title: "ALIGN STATION 01", copy: "Station 01 needs Brush 01 at 12 o'clock and Brush 02 at 6. Align both contacts before restoring current.", requirement: "Set Station 01 contacts to 12 and 6.", target: "brushOne" },
+    { title: "RESTORE INITIAL POWER", copy: "Engage current at Station 01 to power the master shaft and unlock the first relay.", requirement: "Energize Station 01.", target: "commutator" },
+    { title: "MANAGE THE POWER RESERVES", copy: "Switch source priority, bring both cells online, or recharge locally. Preserve enough reserve for the final overdrive.", requirement: "Make a battery-management choice.", target: "batteryOne" },
+    { title: "CROSS THE PRESSURE RIDGE", copy: "Visit the amber pressure band and return to safe depth. Station 02 opens after this pressure check.", requirement: "Visit warning depth and return safely.", target: null },
+    { title: "ALIGN STATION 02", copy: "Transfer controls to the east relay. Its contacts must face 3 and 9 o'clock.", requirement: "Set Station 02 contacts to 3 and 9.", target: "stationTwo" },
+    { title: "RESTORE THE EAST RELAY", copy: "Reconnect current at Station 02. The first station remains latched while you travel.", requirement: "Energize Station 02.", target: "stationTwo" },
+    { title: "REACH THE DEEP RELAY", copy: "Follow the marked upper passage to Station 03. Avoid the timed pressure pulse while crossing the machinery.", requirement: "Activate Station 03.", target: "stationThree" },
+    { title: "ALIGN STATION 03", copy: "Station 03 uses the opposite brush arrangement: Brush 01 at 9 and Brush 02 at 3 o'clock.", requirement: "Set Station 03 contacts to 9 and 3.", target: "stationThree" },
+    { title: "RESTORE THE DEEP RELAY", copy: "Establish current at Station 03. All three station indicators must be connected and energized.", requirement: "Energize Station 03.", target: "stationThree" },
+    { title: "SYNCHRONIZE SUPPORT ROTORS", copy: "Power all three shafts and match their speeds within 10 RPM. Use T to select each rotor, then adjust its set speed.", requirement: "Synchronize all powered rotors.", target: "rotor" },
+    { title: "ARM THE MASTER COMMUTATOR", copy: "Return to Station 01 after both support rotors are synchronized. Re-engage the master current to arm the final shaft.", requirement: "Activate the master commutator.", target: "commutator" },
+    { title: "ENGAGE ABYSSAL OVERDRIVE", copy: "The master rotor is armed. Start the timed overdrive and hold stable output while the pressure system surges.", requirement: "Maintain the overdrive power condition.", target: "rotor" }
+  ];
+  const levelFiveStageLabels = [
+    "ENTER THE ABYSS",
+    "RESTORE ELECTRICAL NETWORK",
+    "MANAGE THE BATTERIES",
+    "SURVIVE CRUSHING DEPTH",
+    "SYNCHRONIZE THE ROTORS",
+    "FINAL POWER ACTIVATION"
+  ];
   const interactionTargets = [
-    "commutator", "stationTwo", "rotorTwo", "batteryOne", "batteryTwo",
+    "commutator", "stationTwo", "stationThree", "rotorTwo", "rotorThree",
+    "batteryOne", "batteryTwo",
     "brushOne", "brushTwo", "rotor", "gearOne", "gearTwo"
   ];
   const playerHalfWidth = 9;
@@ -543,7 +611,10 @@
 
   function areActiveStationContactsAligned() {
     if (!isRelayLevel()) return areBrushContactsAligned();
-    const goal = state.levelTwo.activeStation === 0 ? [0, 2] : [1, 3];
+    const levelFiveGoals = [[0, 2], [1, 3], [3, 1]];
+    const goal = state.level.number === 5
+      ? levelFiveGoals[state.levelTwo.activeStation]
+      : state.levelTwo.activeStation === 0 ? [0, 2] : [1, 3];
     return state.brushes[0].position === goal[0] &&
       state.brushes[1].position === goal[1];
   }
@@ -572,27 +643,38 @@
     firstElectrical.activeNodeCount = 0;
     firstElectrical.inactiveNodeCount = firstElectrical.nodes.length;
     firstElectrical.nodes.fill(false);
+    const stations = [
+      {
+        brushes: createBrushContacts([1, 2]),
+        connected: false,
+        energized: false,
+        electrical: firstElectrical,
+        x: 0,
+        y: 0
+      },
+      {
+        brushes: createBrushContacts([2, 0]),
+        connected: false,
+        energized: false,
+        electrical: copyElectricalState(firstElectrical),
+        x: 0,
+        y: 0
+      }
+    ];
+    if (state.level.number === 5) {
+      stations.push({
+        brushes: createBrushContacts([1, 2]),
+        connected: false,
+        energized: false,
+        electrical: copyElectricalState(firstElectrical),
+        x: 0,
+        y: 0
+      });
+    }
     state.levelTwo = {
       stage: 0,
       activeStation: 0,
-      stations: [
-        {
-          brushes: createBrushContacts([1, 2]),
-          connected: false,
-          energized: false,
-          electrical: firstElectrical,
-          x: 0,
-          y: 0
-        },
-        {
-          brushes: createBrushContacts([2, 0]),
-          connected: false,
-          energized: false,
-          electrical: copyElectricalState(firstElectrical),
-          x: 0,
-          y: 0
-        }
-      ],
+      stations,
       elapsed: 0,
       objectiveHold: 0,
       objectiveDuration: 8,
@@ -610,12 +692,26 @@
   }
 
   function layoutLevelTwoStations() {
-    const station = state.levelTwo.stations[1];
-    if (!station) return;
-    station.x = state.machine.x + Math.min(340 * state.machine.scale, state.width * 0.34);
-    station.y = state.machine.y - 18 * state.machine.scale;
-    state.levelFour.rotorTwo.x = station.x + 82 * state.machine.scale;
-    state.levelFour.rotorTwo.y = station.y - 108 * state.machine.scale;
+    const eastStation = state.levelTwo.stations[1];
+    if (eastStation) {
+      const offset = Math.min(340 * state.machine.scale, state.width * 0.34);
+      eastStation.x = state.machine.x + offset;
+      eastStation.y = state.machine.y - 18 * state.machine.scale;
+      state.levelFour.rotorTwo.x = eastStation.x + 82 * state.machine.scale;
+      state.levelFour.rotorTwo.y = eastStation.y - 108 * state.machine.scale;
+    }
+    const deepStation = state.levelTwo.stations[2];
+    if (deepStation) {
+      const offset = Math.min(340 * state.machine.scale, state.width * 0.34);
+      deepStation.x = state.machine.x - offset;
+      deepStation.y = state.machine.y + 92 * state.machine.scale;
+      state.levelFive.rotorThree.x = deepStation.x - 82 * state.machine.scale;
+      state.levelFive.rotorThree.y = deepStation.y - 108 * state.machine.scale;
+    }
+  }
+
+  function getStationTarget(index) {
+    return index === 0 ? "commutator" : index === 1 ? "stationTwo" : "stationThree";
   }
 
   function activateStation(index) {
@@ -628,8 +724,16 @@
       notify("STATION 02 LOCKED · START ROTOR 01 FIRST");
       return;
     }
+    if (state.level.number === 5 && index === 1 && state.levelFive.stage < 5) {
+      notify("STATION 02 LOCKED · CLEAR THE PRESSURE RIDGE FIRST");
+      return;
+    }
+    if (state.level.number === 5 && index === 2 && state.levelFive.stage < 8) {
+      notify("STATION 03 LOCKED · RESTORE THE EAST RELAY FIRST");
+      return;
+    }
     if (state.levelTwo.activeStation === index) return;
-    if (!isPlayerNear(index === 0 ? "commutator" : "stationTwo")) {
+    if (!isPlayerNear(getStationTarget(index))) {
       notify(`MOVE CLOSER TO STATION 0${index + 1}`);
       return;
     }
@@ -637,7 +741,7 @@
       notify("WAIT FOR BRUSH CONTACTS TO SETTLE");
       return;
     }
-    if (state.level.number === 4) {
+    if (state.level.number >= 4) {
       const previousStation = state.levelTwo.stations[state.levelTwo.activeStation];
       previousStation.electrical = copyElectricalState(state.electrical);
       previousStation.connected = state.electrical.circuitConnected;
@@ -650,14 +754,17 @@
     }
     state.levelTwo.activeStation = index;
     state.levelTwo.visitedStationTwo = state.levelTwo.visitedStationTwo || index === 1;
+    if (state.level.number === 5) {
+      state.levelFive.visitedStations[index] = true;
+    }
     state.brushes = state.levelTwo.stations[index].brushes;
-    if (state.level.number === 4) {
+    if (state.level.number >= 4) {
       state.electrical = copyElectricalState(state.levelTwo.stations[index].electrical);
       state.current = state.electrical.flowing;
     }
     state.selectedBrush = null;
     state.selectedRotorComponent = null;
-    state.selectedTarget = index === 0 ? "commutator" : "stationTwo";
+    state.selectedTarget = getStationTarget(index);
     updateBrushPoint(0);
     updateBrushPoint(1);
     syncElectricalSystem(0, false);
@@ -666,8 +773,8 @@
   }
 
   function isNearActiveStation() {
-    return isRelayLevel() && state.levelTwo.activeStation === 1
-      ? isPlayerNear("stationTwo")
+    return isRelayLevel()
+      ? isPlayerNear(getStationTarget(state.levelTwo.activeStation))
       : isPlayerNear("commutator");
   }
 
@@ -806,7 +913,25 @@
         height: 54 * scale
       });
     }
-    if (state.level.number === 4) {
+    const deepStation = state.levelTwo.stations[2];
+    if (state.level.number === 5 && deepStation) {
+      obstacles.push({
+        target: "stationThree",
+        x: deepStation.x - 26 * scale,
+        y: deepStation.y - 27 * scale,
+        width: 52 * scale,
+        height: 54 * scale
+      });
+      const rotor = state.levelFive.rotorThree;
+      obstacles.push({
+        target: "rotorThree",
+        x: rotor.x - 50 * scale,
+        y: rotor.y - 50 * scale,
+        width: 100 * scale,
+        height: 100 * scale
+      });
+    }
+    if (state.level.number === 4 || state.level.number === 5) {
       const rotor = state.levelFour.rotorTwo;
       obstacles.push({
         target: "rotorTwo",
@@ -1004,13 +1129,15 @@
     const gradient = context.createLinearGradient(0, 0, 0, height);
     gradient.addColorStop(
       0,
-      state.level.number === 4 ? "#151a1e"
+      state.level.number === 5 ? "#090d15"
+        : state.level.number === 4 ? "#151a1e"
         : state.level.number === 3 ? "#101421"
           : state.level.number === 2 ? "#111326" : "#071827"
     );
     gradient.addColorStop(
       0.43,
-      state.level.number === 4 ? "#24303a"
+      state.level.number === 5 ? "#1d1b2b"
+        : state.level.number === 4 ? "#24303a"
         : state.level.number === 3 ? "#1a2030"
           : state.level.number === 2 ? "#172238" : "#082333"
     );
@@ -1045,6 +1172,7 @@
     if (state.level.number === 2) drawLevelTwoInfrastructure(time);
     else if (state.level.number === 3) drawLevelThreeInfrastructure(time);
     else if (state.level.number === 4) drawLevelFourInfrastructure(time);
+    else if (state.level.number === 5) drawLevelFiveInfrastructure(time);
     else drawIntroInfrastructure();
   }
 
@@ -1217,6 +1345,86 @@
     context.restore();
   }
 
+  function drawLevelFiveInfrastructure(time) {
+    drawLevelTwoInfrastructure(time);
+    const { width, bounds, machine } = state;
+    const scale = machine.scale;
+    const surge = 0.45 + Math.sin(time * 2.4) * 0.18;
+    context.save();
+    context.globalAlpha = 0.82;
+    context.strokeStyle = "#414357";
+    context.lineWidth = Math.max(5, 12 * scale);
+    for (const x of [width * 0.06, width * 0.94]) {
+      context.beginPath();
+      context.moveTo(x, bounds.top + 6);
+      context.lineTo(x, bounds.bottom - 22);
+      context.stroke();
+      for (let brace = 0; brace < 4; brace += 1) {
+        const y = bounds.top + 76 + brace * 142 * scale;
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(x + (x < machine.x ? 76 : -76) * scale, y + 44 * scale);
+        context.stroke();
+      }
+    }
+
+    context.strokeStyle = "#4d5367";
+    context.lineWidth = Math.max(7, 17 * scale);
+    context.beginPath();
+    context.moveTo(width * 0.06, bounds.top + 74 * scale);
+    context.lineTo(machine.x - 212 * scale, bounds.top + 74 * scale);
+    context.moveTo(machine.x + 212 * scale, bounds.top + 74 * scale);
+    context.lineTo(width * 0.94, bounds.top + 74 * scale);
+    context.moveTo(width * 0.07, bounds.bottom - 32);
+    context.lineTo(width * 0.93, bounds.bottom - 32);
+    context.stroke();
+    context.restore();
+
+    context.save();
+    context.globalAlpha = 0.24;
+    context.strokeStyle = "#b589a3";
+    context.lineWidth = Math.max(2, 4 * scale);
+    context.beginPath();
+    context.ellipse(machine.x, machine.y, 278 * scale, 236 * scale, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([12 * scale, 9 * scale]);
+    context.lineWidth = Math.max(1, 2 * scale);
+    context.beginPath();
+    context.ellipse(machine.x, machine.y, 310 * scale, 264 * scale, time * 0.03, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+    drawRotorGear(width * 0.12, bounds.top + 126 * scale, 46 * scale, time * 0.11, 16, 29 * scale, false, false);
+    drawRotorGear(width * 0.88, bounds.bottom - 126 * scale, 53 * scale, -time * 0.09, 18, 33 * scale, false, false);
+    context.restore();
+
+    context.save();
+    context.globalAlpha = 0.62;
+    context.fillStyle = "#080d19";
+    context.strokeStyle = "#79627e";
+    context.lineWidth = Math.max(2, 4 * scale);
+    context.beginPath();
+    context.roundRect(machine.x - 184 * scale, bounds.top + 34 * scale, 368 * scale, 38 * scale, 6);
+    context.fill();
+    context.stroke();
+    context.fillStyle = "#db9a79";
+    context.globalAlpha = surge;
+    context.beginPath();
+    context.arc(machine.x, bounds.top + 53 * scale, 4 * scale, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#eed7c7";
+    context.font = `${Math.max(7, 9 * scale)}px monospace`;
+    context.textAlign = "center";
+    context.fillText("ABYSSAL MASTER CONTROL", machine.x, bounds.top + 20 * scale);
+    if (state.phase === "complete") {
+      context.globalAlpha = 0.38 + Math.sin(time * 5) * 0.2;
+      context.fillStyle = "#8ff2e8";
+      context.beginPath();
+      context.arc(machine.x, machine.y, (92 + Math.sin(time * 5) * 12) * scale, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
   function drawLevelTwoInfrastructure(time) {
     const { width, height, machine, bounds } = state;
     const scale = machine.scale;
@@ -1373,6 +1581,32 @@
         context.font = "8px monospace";
         context.textAlign = "center";
         context.fillText("PRESSURE WAVE · MOVE ABOVE THE AMBER LINE", state.width / 2, hazardY - 9);
+      }
+    }
+    if (state.level.number === 5) {
+      const hazardY = depth.areaTop + span * 0.62;
+      const warning = state.levelFive.hazardWarning;
+      const pulseActive = state.levelFive.hazardPulse > 0;
+      context.globalAlpha = warning || pulseActive
+        ? 0.72 + Math.sin(time * 13) * 0.18 : 0.16;
+      context.strokeStyle = pulseActive ? "#ef7591" : warning ? "#f2a66f" : "#b06d8655";
+      context.lineWidth = warning || pulseActive ? 2 : 1;
+      context.setLineDash(warning || pulseActive ? [] : [5, 8]);
+      context.beginPath();
+      context.moveTo(0, hazardY);
+      context.lineTo(state.width, hazardY);
+      context.stroke();
+      context.setLineDash([]);
+      if (warning || pulseActive) {
+        context.fillStyle = pulseActive ? "#ff9bb0" : "#ffd08c";
+        context.font = "8px monospace";
+        context.textAlign = "center";
+        context.fillText(
+          pulseActive ? "ABYSSAL PRESSURE SURGE · CLEAR THE LOWER PASSAGE"
+            : "PRESSURE SURGE WARNING · MOVE ABOVE THE AMBER LINE",
+          state.width / 2,
+          hazardY - 9
+        );
       }
     }
 
@@ -1964,7 +2198,8 @@
     context.fillText("NAUTILUS / ROTOR ASSEMBLY", 0, -71);
 
     drawRotorMechanism(active);
-    if (state.level.number === 4 && state.levelFour.overdriveActive) {
+    if ((state.level.number === 4 && state.levelFour.overdriveActive) ||
+      (state.level.number === 5 && state.levelFive.overdriveActive)) {
       context.save();
       context.globalAlpha = 0.7 + Math.sin(performance.now() * 0.012) * 0.2;
       context.strokeStyle = "#ffb36b";
@@ -2036,40 +2271,45 @@
     context.restore();
   }
 
-  function drawLevelTwoRelay() {
-    const station = state.levelTwo.stations[1];
-    if (!isRelayLevel() || !station) return;
+  function drawRelayStation(stationIndex) {
+    const station = state.levelTwo.stations[stationIndex];
+    if (!station) return;
     const { x, y } = station;
     const relayScale = state.machine.scale * 0.68;
-    const active = state.levelTwo.activeStation === 1;
-    const objectives = state.level.number === 4
-      ? levelFourObjectives
-      : state.level.number === 3 ? levelThreeObjectives : levelTwoObjectives;
-    const objectiveStage = state.level.number === 4 ? state.levelFour.stage
-      : state.level.number === 3 ? state.levelThree.stage : state.levelTwo.stage;
+    const active = state.levelTwo.activeStation === stationIndex;
+    const objectives = state.level.number === 5 ? levelFiveObjectives
+      : state.level.number === 4 ? levelFourObjectives
+        : state.level.number === 3 ? levelThreeObjectives : levelTwoObjectives;
+    const objectiveStage = state.level.number === 5 ? state.levelFive.stage
+      : state.level.number === 4 ? state.levelFour.stage
+        : state.level.number === 3 ? state.levelThree.stage : state.levelTwo.stage;
     const activeObjective = objectives[Math.min(objectiveStage, objectives.length - 1)];
-    const highlighted = active || activeObjective.target === "stationTwo" ||
-      state.nearbyTarget === "stationTwo" ||
-      state.selectedTarget === "stationTwo" || state.hoveredTarget === "stationTwo";
+    const target = getStationTarget(stationIndex);
+    const highlighted = active || activeObjective.target === target ||
+      state.nearbyTarget === target || state.selectedTarget === target ||
+      state.hoveredTarget === target;
+    const side = stationIndex === 1 ? 1 : -1;
+    const anchorX = state.machine.x + side * 113 * state.machine.scale;
+    const cableEndX = x - side * 34 * relayScale;
 
     context.save();
     context.strokeStyle = station.connected ? "#62e5e2" : "#51636a";
     context.lineWidth = Math.max(2, 5 * state.machine.scale);
     context.beginPath();
-    context.moveTo(state.machine.x + 113 * state.machine.scale, state.machine.y + 52 * state.machine.scale);
-    context.lineTo(x - 34 * relayScale, y);
+    context.moveTo(anchorX, state.machine.y + 52 * state.machine.scale);
+    context.lineTo(cableEndX, y);
     context.stroke();
     context.strokeStyle = "#1a303b";
     context.lineWidth = Math.max(5, 11 * state.machine.scale);
     context.beginPath();
-    context.moveTo(state.machine.x + 113 * state.machine.scale, state.machine.y + 52 * state.machine.scale);
-    context.lineTo(x - 34 * relayScale, y);
+    context.moveTo(anchorX, state.machine.y + 52 * state.machine.scale);
+    context.lineTo(cableEndX, y);
     context.stroke();
     context.strokeStyle = station.connected ? "#62e5e2" : "#51636a";
     context.lineWidth = Math.max(1, 2 * state.machine.scale);
     context.beginPath();
-    context.moveTo(state.machine.x + 113 * state.machine.scale, state.machine.y + 52 * state.machine.scale);
-    context.lineTo(x - 34 * relayScale, y);
+    context.moveTo(anchorX, state.machine.y + 52 * state.machine.scale);
+    context.lineTo(cableEndX, y);
     context.stroke();
 
     context.translate(x, y);
@@ -2118,8 +2358,10 @@
     context.textAlign = "center";
     context.font = "7px monospace";
     context.fillText(
-      state.level.number === 4 ? "STATION 02 · ROTOR 02"
-        : state.level.number === 3 ? "STATION 02 · RELAY" : "STATION 02",
+      state.level.number === 5 ? `STATION 0${stationIndex + 1} · ROTOR 0${stationIndex + 1}`
+        : state.level.number === 4 ? "STATION 02 · ROTOR 02"
+          : state.level.number === 3 ? `STATION 0${stationIndex + 1} · RELAY`
+            : `STATION 0${stationIndex + 1}`,
       0,
       -25
     );
@@ -2129,12 +2371,19 @@
     context.restore();
   }
 
-  function drawLevelFourRotorTwo() {
-    const rotor = state.levelFour.rotorTwo;
-    const active = state.levelTwo.stations[1] && state.levelTwo.stations[1].energized;
+  function drawLevelTwoRelay() {
+    if (!isRelayLevel()) return;
+    for (let stationIndex = 1; stationIndex < state.levelTwo.stations.length; stationIndex += 1) {
+      drawRelayStation(stationIndex);
+    }
+  }
+
+  function drawRemoteRotor(rotor, stationIndex, target, overdriveActive) {
+    const active = state.levelTwo.stations[stationIndex] &&
+      state.levelTwo.stations[stationIndex].energized;
     const scale = state.machine.scale;
-    const highlighted = state.selectedTarget === "rotorTwo" ||
-      state.hoveredTarget === "rotorTwo" || state.nearbyTarget === "rotorTwo";
+    const highlighted = state.selectedTarget === target ||
+      state.hoveredTarget === target || state.nearbyTarget === target;
     context.save();
     context.translate(rotor.x, rotor.y);
     context.scale(scale, scale);
@@ -2159,7 +2408,7 @@
     context.arc(0, 0, 54, 0, Math.PI * 2);
     context.stroke();
     drawRotorGear(0, 0, 40, rotor.angle, 14, 25, highlighted, active);
-    if (state.levelFour.overdriveActive) {
+    if (overdriveActive) {
       context.globalAlpha = 0.78;
       context.strokeStyle = rotor.rpm >= 170 ? "#ff9d65" : "#f4d18c";
       context.lineWidth = 2;
@@ -2188,8 +2437,26 @@
     context.fillStyle = active ? "#aaffee" : "#e4b47e";
     context.font = "7px monospace";
     context.textAlign = "center";
-    context.fillText(`ROTOR 02 · ${Math.round(rotor.rpm)} RPM`, 0, 74);
+    context.fillText(`ROTOR 0${stationIndex + 1} · ${Math.round(rotor.rpm)} RPM`, 0, 74);
     context.restore();
+  }
+
+  function drawLevelFourRotorTwo() {
+    drawRemoteRotor(
+      state.levelFour.rotorTwo,
+      1,
+      "rotorTwo",
+      state.levelFour.overdriveActive || state.levelFive.overdriveActive
+    );
+  }
+
+  function drawLevelFiveRotorThree() {
+    drawRemoteRotor(
+      state.levelFive.rotorThree,
+      2,
+      "rotorThree",
+      state.levelFive.overdriveActive
+    );
   }
 
   function drawGameplayMachines() {
@@ -2198,7 +2465,7 @@
       return;
     }
     const stationOne = state.levelTwo.stations[0];
-    if (state.levelTwo.activeStation === 1 && stationOne) {
+    if (state.levelTwo.activeStation > 0 && stationOne) {
       const activeBrushes = state.brushes;
       const activeElectrical = state.electrical;
       const activeSelectedBrush = state.selectedBrush;
@@ -2220,7 +2487,8 @@
       drawMachine();
     }
     drawLevelTwoRelay();
-    if (state.level.number === 4) drawLevelFourRotorTwo();
+    if (state.level.number === 4 || state.level.number === 5) drawLevelFourRotorTwo();
+    if (state.level.number === 5) drawLevelFiveRotorThree();
   }
 
   function drawScene(delta) {
@@ -2238,13 +2506,17 @@
 
   function targetX(target) {
     if (target === "rotorTwo") return state.levelFour.rotorTwo.x;
+    if (target === "rotorThree") return state.levelFive.rotorThree.x;
     if (target === "stationTwo") {
       return state.levelTwo.stations[1] ? state.levelTwo.stations[1].x : state.machine.x;
     }
-    if (isRelayLevel() && state.levelTwo.activeStation === 1 &&
+    if (target === "stationThree") {
+      return state.levelTwo.stations[2] ? state.levelTwo.stations[2].x : state.machine.x;
+    }
+    if (isRelayLevel() && state.levelTwo.activeStation > 0 &&
       (target === "brushOne" || target === "brushTwo")) {
       const brush = state.brushes[target === "brushOne" ? 0 : 1];
-      const station = state.levelTwo.stations[1];
+      const station = state.levelTwo.stations[state.levelTwo.activeStation];
       const angle = brushPositions[brush.position].angle;
       return station.x + Math.cos(angle) * 24 * state.machine.scale * 0.68;
     }
@@ -2259,13 +2531,17 @@
 
   function targetY(target) {
     if (target === "rotorTwo") return state.levelFour.rotorTwo.y;
+    if (target === "rotorThree") return state.levelFive.rotorThree.y;
     if (target === "stationTwo") {
       return state.levelTwo.stations[1] ? state.levelTwo.stations[1].y : state.machine.y;
     }
-    if (isRelayLevel() && state.levelTwo.activeStation === 1 &&
+    if (target === "stationThree") {
+      return state.levelTwo.stations[2] ? state.levelTwo.stations[2].y : state.machine.y;
+    }
+    if (isRelayLevel() && state.levelTwo.activeStation > 0 &&
       (target === "brushOne" || target === "brushTwo")) {
       const brush = state.brushes[target === "brushOne" ? 0 : 1];
-      const station = state.levelTwo.stations[1];
+      const station = state.levelTwo.stations[state.levelTwo.activeStation];
       const angle = brushPositions[brush.position].angle;
       return station.y + Math.sin(angle) * 24 * state.machine.scale * 0.68;
     }
@@ -2277,9 +2553,9 @@
   }
 
   function targetRadius(target) {
-    if (target === "rotorTwo") return 62 * state.machine.scale;
-    if (target === "stationTwo") return 72;
-    if (isRelayLevel() && state.levelTwo.activeStation === 1 &&
+    if (target === "rotorTwo" || target === "rotorThree") return 62 * state.machine.scale;
+    if (target === "stationTwo" || target === "stationThree") return 72;
+    if (isRelayLevel() && state.levelTwo.activeStation > 0 &&
       (target === "brushOne" || target === "brushTwo")) return 44;
     return target === "batteryOne" || target === "batteryTwo"
       ? 64
@@ -2308,27 +2584,38 @@
 
   function findTargetAt(x, y) {
     const scale = state.machine.scale;
-    const station = state.levelTwo.stations[1];
-    if (state.level.number === 4 &&
+    const stations = state.levelTwo.stations;
+    if ((state.level.number === 4 || state.level.number === 5) &&
       circleContainsPoint(x, y, state.levelFour.rotorTwo.x, state.levelFour.rotorTwo.y, 52 * scale)) {
       return "rotorTwo";
     }
-    if (isRelayLevel() && station) {
+    if (state.level.number === 5 &&
+      circleContainsPoint(x, y, state.levelFive.rotorThree.x, state.levelFive.rotorThree.y, 52 * scale)) {
+      return "rotorThree";
+    }
+    if (isRelayLevel()) {
       const relayScale = scale * 0.68;
-      for (let index = 0; index < station.brushes.length; index += 1) {
-        const angle = brushPositions[station.brushes[index].position].angle;
-        if (circleContainsPoint(
-          x, y,
-          station.x + Math.cos(angle) * 24 * relayScale,
-          station.y + Math.sin(angle) * 24 * relayScale,
-          Math.max(8, 10 * relayScale)
-        )) return index === 0 ? "stationTwoBrushOne" : "stationTwoBrushTwo";
+      for (let stationIndex = 1; stationIndex < stations.length; stationIndex += 1) {
+        const station = stations[stationIndex];
+        for (let index = 0; index < station.brushes.length; index += 1) {
+          const angle = brushPositions[station.brushes[index].position].angle;
+          if (circleContainsPoint(
+            x, y,
+            station.x + Math.cos(angle) * 24 * relayScale,
+            station.y + Math.sin(angle) * 24 * relayScale,
+            Math.max(8, 10 * relayScale)
+          )) {
+            return `station${stationIndex + 1}Brush${index === 0 ? "One" : "Two"}`;
+          }
+        }
+        if (circleContainsPoint(x, y, station.x, station.y, 37 * relayScale)) {
+          return getStationTarget(stationIndex);
+        }
       }
-      if (circleContainsPoint(x, y, station.x, station.y, 37 * relayScale)) return "stationTwo";
     }
     const localX = (x - state.machine.x) / scale;
     const localY = (y - state.machine.y) / scale;
-    const centralBrushes = isRelayLevel() && state.levelTwo.activeStation === 1
+    const centralBrushes = isRelayLevel() && state.levelTwo.activeStation > 0
       ? state.levelTwo.stations[0].brushes
       : state.brushes;
     for (let index = 0; index < centralBrushes.length; index += 1) {
@@ -2394,7 +2681,9 @@
     let nearestDistance = Infinity;
     for (const target of interactionTargets) {
       if (target === "stationTwo" && !isRelayLevel()) continue;
-      if (target === "rotorTwo" && state.level.number !== 4) continue;
+      if (target === "stationThree" && state.level.number !== 5) continue;
+      if (target === "rotorTwo" && state.level.number !== 4 && state.level.number !== 5) continue;
+      if (target === "rotorThree" && state.level.number !== 5) continue;
       const dx = state.player.x - targetX(target);
       const dy = state.player.y - targetY(target);
       const distance = dx * dx + dy * dy;
@@ -2417,9 +2706,9 @@
     } else if (state.selectedBrush !== null) {
       const brushNumber = String(state.selectedBrush + 1).padStart(2, "0");
       const label = brushPositions[state.brushes[state.selectedBrush].position].label;
-      const stationLabel = isRelayLevel()
-        ? `STATION 0${state.levelTwo.activeStation + 1} · `
-        : "";
+        const stationLabel = isRelayLevel()
+          ? `STATION 0${state.levelTwo.activeStation + 1} · `
+          : "";
       status = isNearActiveStation()
         ? `${stationLabel}BRUSH ${brushNumber} SELECTED · ${label}`
         : `APPROACH: BRUSH CONTACT ${brushNumber}`;
@@ -2538,7 +2827,9 @@
     ui.currentControlLabel.textContent = state.current ? "DISENGAGE CURRENT" : "ENGAGE CIRCUIT";
     ui.current.setAttribute("aria-pressed", String(state.current));
     ui.current.setAttribute("aria-label", state.current ? "Disengage direct current" : "Engage direct current");
-    ui.currentDirection.textContent = state.level.number === 4
+    ui.currentDirection.textContent = state.level.number === 5
+      ? "B1 → ST01 → MASTER · ST02 → RTR02 · ST03 → RTR03"
+      : state.level.number === 4
       ? "B1 → ST01 → RTR01 · B2 → ST02 → RTR02"
       : isRelayLevel()
         ? "B1 → ST1 → ST2 → RTR"
@@ -2551,10 +2842,18 @@
       );
       const stations = state.levelTwo.stations;
       ui.stationOneStatus.textContent = stations[0].connected ? "CONNECTED" : "OPEN";
-      ui.stationTwoStatus.textContent = state.level.number === 4 && state.levelFour.stage < 4
-        ? "LOCKED" : stations[1].connected ? "CONNECTED" : "OPEN";
+      ui.stationTwoStatus.textContent =
+        state.level.number === 4 && state.levelFour.stage < 4 ||
+        state.level.number === 5 && state.levelFive.stage < 5
+          ? "LOCKED" : stations[1].connected ? "CONNECTED" : "OPEN";
       ui.stationOneStatus.classList.toggle("connected", stations[0].connected);
       ui.stationTwoStatus.classList.toggle("connected", stations[1].connected);
+      ui.stationThreeRow.hidden = state.level.number !== 5;
+      if (state.level.number === 5) {
+        ui.stationThreeStatus.textContent = state.levelFive.stage < 8
+          ? "LOCKED" : stations[2].connected ? "CONNECTED" : "OPEN";
+        ui.stationThreeStatus.classList.toggle("connected", stations[2].connected);
+      }
     }
     ui.circuitStatus.textContent = circuitLabel;
     ui.circuitStatus.classList.toggle("connected", electrical.circuitConnected);
@@ -2575,15 +2874,22 @@
     const rpm = Math.round(state.rotorRpm);
     const rotating = rpm > 2;
     const levelFour = state.level.number === 4;
-    const activeTarget = levelFour && state.selectedRotorComponent === "rotorTwo"
-      ? state.levelFour.rotorTwo.targetRpm : state.rotorTargetRpm;
-    const rotorPowered = levelFour
+    const levelFive = state.level.number === 5;
+    const selectedSupportRotor = state.selectedRotorComponent === "rotorTwo" ||
+      state.selectedRotorComponent === "rotorThree";
+    const activeTarget = selectedSupportRotor && (levelFour || levelFive)
+      ? state.selectedRotorComponent === "rotorThree"
+        ? state.levelFive.rotorThree.targetRpm
+        : state.levelFour.rotorTwo.targetRpm
+      : state.rotorTargetRpm;
+    const rotorPowered = levelFour || levelFive
       ? Boolean(state.levelTwo.stations[0] && state.levelTwo.stations[0].energized)
       : isCurrentFlowing();
     ui.rotorRpm.textContent = String(rpm).padStart(3, "0");
     ui.rotorTargetRpm.textContent = String(activeTarget).padStart(3, "0");
-    ui.rotorDirection.textContent = "↻ CLOCKWISE";
-    const meterLimit = levelFour ? 210 : 180;
+    ui.rotorDirection.textContent = state.selectedRotorComponent === "rotorTwo"
+      ? "↺ COUNTERCLOCKWISE" : "↻ CLOCKWISE";
+    const meterLimit = levelFour || levelFive ? 210 : 180;
     ui.rotorSpeedMeter.style.width = `${Math.min(100, state.rotorRpm / meterLimit * 100)}%`;
     ui.rotorSpeedMeter.parentElement.setAttribute("aria-valuemax", String(meterLimit));
     ui.rotorSpeedMeter.parentElement.setAttribute("aria-valuenow", String(rpm));
@@ -2603,7 +2909,7 @@
     ui.rotorPowerStatus.classList.toggle(
       "warning",
       (state.current && !isCurrentFlowing()) || state.depth.zone >= 2 ||
-        (levelFour && state.rotorRpm >= 170)
+        ((levelFour || levelFive) && state.rotorRpm >= 170)
     );
     ui.rotorMechanicalStatus.textContent = rotorPowered
       ? "DRIVE · ENGAGED"
@@ -2615,6 +2921,8 @@
       ? "MAIN ROTOR · 4 VANES · SHAFT DRIVE · CW"
       : state.selectedRotorComponent === "rotorTwo"
         ? "ROTOR 02 · 4 VANES · INDEPENDENT SHAFT · CCW"
+      : state.selectedRotorComponent === "rotorThree"
+        ? "ROTOR 03 · 4 VANES · INDEPENDENT SHAFT · CW"
       : state.selectedRotorComponent === "gearOne"
         ? "GEAR 01 · 2.67:1 · COUNTERCLOCKWISE"
         : state.selectedRotorComponent === "gearTwo"
@@ -2625,6 +2933,7 @@
     ui.rotorSpeedDown.disabled = activeTarget <= 30;
     ui.rotorSpeedUp.disabled = activeTarget >= 180;
     updateLevelFourHud();
+    updateLevelFiveHud();
   }
 
   function areLevelFourRotorsSynchronized(minimumRpm = 110) {
@@ -2713,7 +3022,7 @@
   function updateLevelFourHud() {
     const enabled = state.level.number === 4;
     ui.levelFourReadout.hidden = !enabled;
-    ui.overdriveHint.hidden = !enabled;
+    ui.overdriveHint.hidden = !enabled && state.level.number !== 5;
     if (!enabled) return;
 
     const stations = state.levelTwo.stations;
@@ -2749,21 +3058,161 @@
         (state.levelFour.overdriveCooldown > 0 || !canActivateOverdrive() || !synced));
   }
 
+  function areLevelFiveRotorsSynchronized(minimumRpm = 125) {
+    const stations = state.levelTwo.stations;
+    const speeds = [
+      state.rotorRpm,
+      state.levelFour.rotorTwo.rpm,
+      state.levelFive.rotorThree.rpm
+    ];
+    return stations.length === 3 &&
+      stations.every((station) => station.connected && station.energized) &&
+      speeds.every((rpm) => rpm >= minimumRpm) &&
+      Math.max(...speeds) - Math.min(...speeds) <= 10;
+  }
+
+  function canActivateLevelFiveOverdrive() {
+    return state.level.number === 5 && state.levelFive.stage >= 12 &&
+      state.levelFive.masterActivated &&
+      state.levelTwo.stations.length === 3 &&
+      state.levelTwo.stations.every((station) => station.connected && station.energized) &&
+      state.batteries.every(Boolean) &&
+      getBatteryPercent(0) >= 15 && getBatteryPercent(1) >= 15 &&
+      state.depth.zone < 2;
+  }
+
+  function setLevelFiveOverdrive(active) {
+    const level = state.levelFive;
+    if (!active) {
+      if (!level.overdriveActive) return;
+      level.overdriveActive = false;
+      level.overdriveRemaining = 0;
+      level.overdriveCooldown = 10;
+      updateHud();
+      notify("ABYSSAL OVERDRIVE DISENGAGED · ROTORS STABILIZING");
+      return;
+    }
+    if (level.overdriveActive) {
+      setLevelFiveOverdrive(false);
+      return;
+    }
+    if (level.overdriveCooldown > 0) {
+      notify(`OVERDRIVE COOLING · ${Math.ceil(level.overdriveCooldown)} S`);
+      return;
+    }
+    if (!canActivateLevelFiveOverdrive() || !areLevelFiveRotorsSynchronized()) {
+      notify("MASTER OVERDRIVE LOCKED · RESTORE POWER AND SYNCHRONIZE ALL SHAFTS");
+      return;
+    }
+    level.overdriveActive = true;
+    level.overdriveRemaining = 22;
+    level.overdriveUsed = true;
+    updateHud();
+    notify("ABYSSAL OVERDRIVE ENGAGED · 22 SECOND STABILITY WINDOW");
+  }
+
+  function updateLevelFiveRotors(delta) {
+    const stations = state.levelTwo.stations;
+    const level = state.levelFive;
+    const powerAvailable = isBatteryAvailable(0) || isBatteryAvailable(1);
+    const rotors = [
+      { rpm: state.rotorRpm, target: state.rotorTargetRpm, station: stations[0] },
+      { rpm: state.levelFour.rotorTwo.rpm, target: state.levelFour.rotorTwo.targetRpm, station: stations[1] },
+      { rpm: level.rotorThree.rpm, target: level.rotorThree.targetRpm, station: stations[2] }
+    ];
+    const nextSpeeds = rotors.map((rotor) => {
+      const target = powerAvailable && rotor.station && rotor.station.energized
+        ? level.overdriveActive ? 188 : rotor.target
+        : 0;
+      const response = target > rotor.rpm ? 2.4 : 5.2;
+      return rotor.rpm + (target - rotor.rpm) * (1 - Math.exp(-response * delta));
+    });
+    state.rotorRpm = nextSpeeds[0];
+    state.levelFour.rotorTwo.rpm = nextSpeeds[1];
+    level.rotorThree.rpm = nextSpeeds[2];
+    state.rotorAngle = (state.rotorAngle + state.rotorRpm * (Math.PI * 2 / 60) * delta) % (Math.PI * 2);
+    state.levelFour.rotorTwo.angle =
+      (state.levelFour.rotorTwo.angle - state.levelFour.rotorTwo.rpm * (Math.PI * 2 / 60) * delta) %
+      (Math.PI * 2);
+    level.rotorThree.angle =
+      (level.rotorThree.angle + level.rotorThree.rpm * (Math.PI * 2 / 60) * delta) % (Math.PI * 2);
+
+    if (nextSpeeds.some((rpm) => rpm >= 172)) {
+      if (!state.highDrainWarning) notify("MASTER SHAFT WARNING · STABILITY LIMIT APPROACHING");
+      state.highDrainWarning = true;
+    } else if (nextSpeeds.every((rpm) => rpm < 166)) {
+      state.highDrainWarning = false;
+    }
+    if (nextSpeeds.some((rpm) => rpm >= 198)) {
+      setLevelFiveOverdrive(false);
+      state.rotorTargetRpm = Math.min(state.rotorTargetRpm, 150);
+      state.levelFour.rotorTwo.targetRpm = Math.min(state.levelFour.rotorTwo.targetRpm, 150);
+      level.rotorThree.targetRpm = Math.min(level.rotorThree.targetRpm, 150);
+      state.rotorRpm = Math.min(state.rotorRpm, 198);
+      state.levelFour.rotorTwo.rpm = Math.min(state.levelFour.rotorTwo.rpm, 198);
+      level.rotorThree.rpm = Math.min(level.rotorThree.rpm, 198);
+      notify("MASTER SHAFT SAFETY TRIP · SPEEDS LIMITED");
+    }
+  }
+
+  function updateLevelFiveHud() {
+    const enabled = state.level.number === 5;
+    ui.levelFiveReadout.hidden = !enabled;
+    if (!enabled) return;
+
+    const stations = state.levelTwo.stations;
+    const rpm = [state.rotorRpm, state.levelFour.rotorTwo.rpm, state.levelFive.rotorThree.rpm];
+    const labels = stations.map((station, index) =>
+      `${Math.round(rpm[index])} RPM · ${station && station.energized ? "LIVE" : rpm[index] > 2 ? "COAST" : "OFF"}`
+    );
+    ui.levelFiveRotorOne.textContent = labels[0];
+    ui.levelFiveRotorTwo.textContent = labels[1];
+    ui.levelFiveRotorThree.textContent = labels[2];
+    ui.levelFiveRotorOne.className = rpm[0] >= 172 ? "warning" : stations[0].energized ? "active" : "";
+    ui.levelFiveRotorTwo.className = rpm[1] >= 172 ? "warning" : stations[1].energized ? "active" : "";
+    ui.levelFiveRotorThree.className = rpm[2] >= 172 ? "warning" : stations[2].energized ? "active" : "";
+    ui.levelFiveMaster.textContent = state.levelFive.masterActivated ? "ARMED" : "LOCKED";
+    ui.levelFiveMaster.className = state.levelFive.masterActivated ? "active" : "warning";
+    const synced = areLevelFiveRotorsSynchronized();
+    ui.levelFiveSync.textContent = synced ? "ALL SYNCED" : "ADJUSTING";
+    ui.levelFiveSync.className = synced ? "active" : "warning";
+    ui.levelFiveOverdrive.textContent = state.levelFive.overdriveActive
+      ? `ACTIVE · ${Math.ceil(state.levelFive.overdriveRemaining)} S`
+      : state.levelFive.overdriveUsed ? "CYCLE COMPLETE" : "STANDBY";
+    ui.levelFiveOverdrive.className = state.levelFive.overdriveActive ? "warning"
+      : state.levelFive.overdriveUsed ? "active" : "";
+    ui.levelFiveCooldown.textContent = state.levelFive.overdriveActive
+      ? `${Math.ceil(state.levelFive.overdriveRemaining)} S LEFT`
+      : state.levelFive.overdriveCooldown > 0
+        ? `${Math.ceil(state.levelFive.overdriveCooldown)} S` : "READY";
+    ui.levelFiveOverdriveControl.textContent = state.levelFive.overdriveActive
+      ? "DISENGAGE ABYSSAL OVERDRIVE" : "ENGAGE ABYSSAL OVERDRIVE";
+    ui.levelFiveOverdriveControl.setAttribute("aria-pressed", String(state.levelFive.overdriveActive));
+    ui.levelFiveOverdriveControl.disabled = state.phase !== "playing" ||
+      (!state.levelFive.overdriveActive &&
+        (state.levelFive.overdriveCooldown > 0 || !canActivateLevelFiveOverdrive() || !synced));
+  }
+
   function adjustRotorTarget(direction) {
     if (state.phase !== "playing") return;
-    const rotorTwoSelected = state.level.number === 4 &&
+    const rotorTwoSelected = (state.level.number === 4 || state.level.number === 5) &&
       state.selectedRotorComponent === "rotorTwo";
-    const target = rotorTwoSelected ? state.levelFour.rotorTwo : state;
-    const currentTarget = rotorTwoSelected ? target.targetRpm : state.rotorTargetRpm;
+    const rotorThreeSelected = state.level.number === 5 &&
+      state.selectedRotorComponent === "rotorThree";
+    const target = rotorTwoSelected ? state.levelFour.rotorTwo
+      : rotorThreeSelected ? state.levelFive.rotorThree : state;
+    const currentTarget = rotorTwoSelected || rotorThreeSelected
+      ? target.targetRpm : state.rotorTargetRpm;
     const nextTarget = Math.max(30, Math.min(180, currentTarget + direction * 15));
     if (nextTarget === currentTarget) {
       notify(nextTarget === 180 ? "ROTOR SPEED LIMIT · 180 RPM" : "ROTOR SPEED LIMIT · 030 RPM");
       return;
     }
-    if (rotorTwoSelected) target.targetRpm = nextTarget;
+    if (rotorTwoSelected || rotorThreeSelected) target.targetRpm = nextTarget;
     else state.rotorTargetRpm = nextTarget;
     updateRotorReadout();
-    notify(`ROTOR 0${rotorTwoSelected ? 2 : 1} SPEED SET · ${String(nextTarget).padStart(3, "0")} RPM`);
+    const rotorNumber = rotorThreeSelected ? 3 : rotorTwoSelected ? 2 : 1;
+    notify(`ROTOR 0${rotorNumber} SPEED SET · ${String(nextTarget).padStart(3, "0")} RPM`);
   }
 
   function selectRotorComponent(target) {
@@ -2777,7 +3226,9 @@
   }
 
   function cycleRotorComponent() {
-    const components = state.level.number === 4
+    const components = state.level.number === 5
+      ? ["rotor", "rotorTwo", "rotorThree", "gearOne", "gearTwo"]
+      : state.level.number === 4
       ? ["rotor", "rotorTwo", "gearOne", "gearTwo"]
       : ["rotor", "gearOne", "gearTwo"];
     const currentIndex = components.indexOf(state.selectedRotorComponent);
@@ -2814,7 +3265,7 @@
 
   function spawnContactSparks(index, warning) {
     const station = state.levelTwo.stations[state.levelTwo.activeStation];
-    const point = isRelayLevel() && state.levelTwo.activeStation === 1 && station
+    const point = isRelayLevel() && state.levelTwo.activeStation > 0 && station
       ? {
         x: (station.x - state.machine.x) / state.machine.scale +
           Math.cos(brushPositions[state.brushes[index].position].angle) * 24 * 0.68,
@@ -2837,11 +3288,12 @@
 
   function spawnElectricalSparks(warning) {
     const scale = state.machine.scale;
-    const points = isRelayLevel() && state.levelTwo.activeStation === 1
-      ? state.levelTwo.stations[1].brushes.map((brush) => ({
-        x: state.levelTwo.stations[1].x +
+    const activeStation = state.levelTwo.stations[state.levelTwo.activeStation];
+    const points = isRelayLevel() && state.levelTwo.activeStation > 0 && activeStation
+      ? activeStation.brushes.map((brush) => ({
+        x: activeStation.x +
           Math.cos(brushPositions[brush.position].angle) * 24 * scale * 0.68,
-        y: state.levelTwo.stations[1].y +
+        y: activeStation.y +
           Math.sin(brushPositions[brush.position].angle) * 24 * scale * 0.68
       }))
       : [
@@ -3105,6 +3557,12 @@
       : depth.zone >= 2 ? "RETREAT" : depth.zone === 1 ? "CAUTION" : "SAFE";
     ui.depthHazardValue.textContent = depth.blocked
       ? "CRUSHING ZONE · RETURN TO SAFE AREA"
+      : state.level.number === 5
+        ? state.levelFive.hazardPulse > 0
+          ? "ABYSSAL SURGE ACTIVE · MOVE UP"
+          : state.levelFive.hazardWarning
+            ? `SURGE IN ${Math.max(1, Math.ceil(state.levelFive.hazardTimer))} S · MOVE UP`
+            : `SURGE CLEAR · ${Math.ceil(state.levelFive.hazardTimer)} S`
       : state.level.number === 4
         ? state.levelFour.hazardPulse > 0
           ? "PRESSURE WAVE ACTIVE · MOVE UP"
@@ -3142,9 +3600,11 @@
       depth.progress += (targetProgress - depth.progress) * (1 - Math.exp(-3.2 * delta));
     }
 
-    const depthOffset = state.level.number === 4 ? 1920
+    const depthOffset = state.level.number === 5 ? 3200
+      : state.level.number === 4 ? 1920
       : state.level.number === 3 ? 1080 : state.level.number === 2 ? 540 : 0;
-    const pressureOffset = state.level.number === 4 ? 19.2
+    const pressureOffset = state.level.number === 5 ? 32
+      : state.level.number === 4 ? 19.2
       : state.level.number === 3 ? 10.8 : state.level.number === 2 ? 5.4 : 0;
     depth.pressure = baselinePressureMpa + pressureOffset + depth.progress * pressureRangeMpa;
     depth.meters = baselineDepthMeters + depthOffset + depth.progress * pressureDepthRangeMeters;
@@ -3181,7 +3641,8 @@
   function isChargerAvailable() {
     if (state.phase !== "playing") return false;
     return !isRelayLevel() ||
-      isPlayerNear("commutator") || isPlayerNear("stationTwo");
+      isPlayerNear("commutator") || isPlayerNear("stationTwo") ||
+      state.level.number === 5 && isPlayerNear("stationThree");
   }
 
   function updateBatteryWarnings() {
@@ -3345,7 +3806,8 @@
     const hasAvailableBattery = isBatteryAvailable(0) || isBatteryAvailable(1);
     const brushActivity = isAnyBrushMoving();
     const depthLoadFactor = state.depth.zone >= 2
-      ? state.level.number === 4 ? 1.5
+      ? state.level.number === 5 ? 2
+        : state.level.number === 4 ? 1.5
         : state.level.number === 3 ? 1.38 : state.level.number === 2 ? 1.18 : 1
       : 1;
     const levelFourStations = state.level.number === 4 ? state.levelTwo.stations : [];
@@ -3358,8 +3820,22 @@
             Math.max(0, state.levelFour.rotorTwo.rpm - 120) * 0.004
           : 0)
       : 0;
+    const levelFiveStations = state.level.number === 5 ? state.levelTwo.stations : [];
+    const levelFiveRotorLoad = state.level.number === 5
+      ? [
+        [levelFiveStations[0], state.rotorRpm],
+        [levelFiveStations[1], state.levelFour.rotorTwo.rpm],
+        [levelFiveStations[2], state.levelFive.rotorThree.rpm]
+      ].reduce((load, [station, rpm]) => station && station.energized
+        ? load + 0.12 + rpm * 0.002 + Math.max(0, rpm - 120) * 0.004
+        : load, 0)
+      : 0;
     const baseDrainRate = !hasAvailableBattery
       ? 0
+      : state.level.number === 5
+        ? levelFiveRotorLoad + (state.levelFive.overdriveActive ? 4.8 : 0) +
+          (brushActivity ? 0.18 : 0) +
+          (!levelFiveRotorLoad && state.current ? 0.04 : 0)
       : state.level.number === 4
         ? levelFourRotorLoad + (state.levelFour.overdriveActive ? 7.5 : 0) +
           (brushActivity ? 0.12 : 0) +
@@ -3368,7 +3844,11 @@
         ? 0.12 + rpm * 0.002 + Math.max(0, rpm - 120) * 0.004 + (brushActivity ? 0.12 : 0)
         : state.current ? 0.025 + (brushActivity ? 0.12 : 0) : brushActivity ? 0.12 : 0;
     const drainRate = baseDrainRate * depthLoadFactor;
-    const powerMode = state.level.number === 4 && state.levelFour.overdriveActive
+    const powerMode = state.level.number === 5 && state.levelFive.overdriveActive
+      ? "ABYSSAL OVERDRIVE"
+      : state.level.number === 5 && levelFiveRotorLoad > 0
+        ? "MASTER NETWORK LOAD"
+      : state.level.number === 4 && state.levelFour.overdriveActive
       ? "ROTOR OVERDRIVE"
       : state.level.number === 4 && levelFourRotorLoad > 0
         ? "DUAL ROTOR LOAD"
@@ -3513,21 +3993,27 @@
     const levelTwo = state.level.number === 2;
     const levelThree = state.level.number === 3;
     const levelFour = state.level.number === 4;
-    const levelLabel = levelFour ? "4" : levelThree ? "3" : levelTwo ? "2" : "1";
-    ui.levelTitle.textContent = levelFour
+    const levelFive = state.level.number === 5;
+    const levelLabel = levelFive ? "5" : levelFour ? "4" : levelThree ? "3" : levelTwo ? "2" : "1";
+    ui.levelTitle.textContent = levelFive
+      ? "ABYSSAL MASTERMIND"
+      : levelFour
       ? "ROTOR OVERDRIVE"
       : levelThree
       ? "CRUSHING DEPTH"
       : levelTwo ? "DUAL BATTERY CHALLENGE" : "ABYSSAL INITIATION";
-    ui.missionLocation.textContent = levelFour
+    ui.missionLocation.textContent = levelFive
+      ? "ABYSSAL TRENCH · MASTERMIND FACILITY"
+      : levelFour
       ? "ABYSSAL TRENCH · INDUSTRIAL POWER FACILITY"
       : levelThree
       ? "ABYSSAL TRENCH · CRUSHING DEPTH"
       : levelTwo ? "LOWER TRENCH · RELAY SECTOR 12" : "ABYSSAL TRENCH · SECTOR 07";
-    ui.operationNumber.textContent = `0${levelLabel} / 25`;
+    ui.operationNumber.textContent = `0${levelLabel} / 05`;
     ui.levelValue.textContent = `0${levelLabel}`;
     ui.levelProgress.setAttribute("aria-label", `Level ${levelLabel} progress`);
-    ui.levelTimeReadout.hidden = !levelThree && !levelFour;
+    ui.levelTimeReadout.hidden = !levelThree && !levelFour && !levelFive;
+    ui.levelFiveStage.hidden = !levelFive;
     if (levelThree) {
       ui.levelTimeLabel.textContent = "DEADLINE";
       const remaining = Math.max(0, Math.ceil(state.levelThree.timeRemaining));
@@ -3541,6 +4027,14 @@
       ui.levelTimeReadout.classList.toggle(
         "warning",
         state.levelFour.hazardWarning || state.levelFour.hazardPulse > 0
+      );
+    } else if (levelFive) {
+      ui.levelTimeLabel.textContent = state.levelFive.hazardPulse > 0 ? "SURGE" : "SURGE IN";
+      ui.levelTimeValue.textContent = state.levelFive.hazardPulse > 0
+        ? "ACTIVE" : `${Math.max(0, Math.ceil(state.levelFive.hazardTimer))} S`;
+      ui.levelTimeReadout.classList.toggle(
+        "warning",
+        state.levelFive.hazardWarning || state.levelFive.hazardPulse > 0
       );
     }
     const stepIndex = state.level.tutorialIndex;
@@ -3567,6 +4061,37 @@
       ui.levelProgress.setAttribute("aria-valuenow", String(Math.round(boundedProgress)));
       ui.levelProgressValue.textContent = `${String(Math.round(boundedProgress)).padStart(2, "0")}%`;
       updateDashHud();
+      return;
+    }
+    if (levelFive) {
+      const objectiveIndex = Math.min(state.levelFive.stage, levelFiveObjectives.length - 1);
+      const objective = levelFiveObjectives[objectiveIndex];
+      const missionStage = objectiveIndex < 2 ? 1
+        : objectiveIndex < 4 ? 2
+          : objectiveIndex < 5 ? 3
+            : objectiveIndex < 11 ? 4
+              : objectiveIndex < 12 ? 5 : 6;
+      ui.levelFiveStage.textContent =
+        `STAGE ${missionStage} / 6 · ${levelFiveStageLabels[missionStage - 1]}`;
+      ui.tutorialCard.setAttribute("aria-label", "Level 5 mission objective");
+      ui.tutorialStep.textContent =
+        `STAGE ${missionStage} · OBJECTIVE ${String(objectiveIndex + 1).padStart(2, "0")} / ${levelFiveObjectives.length}`;
+      ui.tutorialTitle.textContent = objective.title;
+      ui.tutorialCopy.textContent = objective.copy;
+      ui.tutorialRequirement.textContent = objectiveIndex === levelFiveObjectives.length - 1
+        ? `STABLE OUTPUT ${state.levelFive.objectiveHold.toFixed(1)} / ${state.levelFive.objectiveDuration.toFixed(1)} S`
+        : objective.requirement;
+      ui.tutorialNext.hidden = true;
+      ui.levelObjective.textContent = `OBJECTIVE · ${objective.title}`;
+      const progress = objectiveIndex === levelFiveObjectives.length - 1
+        ? 92 + state.levelFive.objectiveHold / state.levelFive.objectiveDuration * 8
+        : objectiveIndex / levelFiveObjectives.length * 92;
+      const boundedProgress = Math.max(0, Math.min(100, progress));
+      ui.levelProgressMeter.style.width = `${boundedProgress}%`;
+      ui.levelProgress.setAttribute("aria-valuenow", String(Math.round(boundedProgress)));
+      ui.levelProgressValue.textContent = `${String(Math.round(boundedProgress)).padStart(2, "0")}%`;
+      updateDashHud();
+      updateLevelFiveHud();
       return;
     }
     if (levelFour) {
@@ -3664,14 +4189,16 @@
   function finishLevel(success, failureReason = "battery") {
     if (state.phase !== "playing") return;
     const levelNumber = state.level.number;
-    const levelName = levelNumber === 4
+    const levelName = levelNumber === 5
+      ? "ABYSSAL MASTERMIND"
+      : levelNumber === 4
       ? "ROTOR OVERDRIVE"
       : levelNumber === 3
       ? "CRUSHING DEPTH"
       : levelNumber === 2 ? "DUAL BATTERY CHALLENGE" : "ABYSSAL INITIATION";
     if (success) {
       state.level.unlockedLevel = Math.max(
-        Math.min(4, levelNumber + 1),
+        Math.min(5, levelNumber + 1),
         state.level.unlockedLevel
       );
     }
@@ -3683,18 +4210,23 @@
     }
     ui.pause.hidden = true;
     ui.result.classList.toggle("failure", !success);
+    ui.result.classList.toggle("final-victory", success && levelNumber === 5);
+    ui.victoryLevelList.hidden = !(success && levelNumber === 5);
     ui.resultEyebrow.textContent = success
-      ? `OPERATION COMPLETE · LEVEL 0${levelNumber}`
+      ? levelNumber === 5 ? "FINAL VICTORY · ALL OPERATIONS COMPLETE"
+        : `OPERATION COMPLETE · LEVEL 0${levelNumber}`
       : `DIVE FAILURE · LEVEL 0${levelNumber}`;
     ui.resultTitle.textContent = success
-      ? `${levelName} COMPLETE`
+      ? levelNumber === 5 ? "FINAL VICTORY" : `${levelName} COMPLETE`
       : levelNumber === 3 && failureReason === "deadline"
         ? "PRESSURE DEADLINE EXCEEDED"
         : levelNumber === 4 && failureReason === "overload"
           ? "ROTOR SAFETY TRIP"
         : "POWER RESERVE LOST";
     ui.resultMessage.textContent = success
-      ? levelNumber === 3
+      ? levelNumber === 5
+        ? "ABYSSAL POWER RESTORED!"
+        : levelNumber === 3
         ? "Both commutator stations are live, the rotor is stable, and the engineer reached the safe bay."
         : levelNumber === 4
           ? "Both rotor chambers are synchronized, overdrive has completed safely, and the facility output is stable."
@@ -3709,9 +4241,13 @@
           ? "Both batteries remained depleted too long. Restart Level 4, recharge at either station, and disengage overdrive if reserves become critical."
           : levelNumber === 2
             ? "Both batteries depleted before the dual-node circuit could be restored. Restart, use the local relay chargers, and watch pressure warnings."
+            : levelNumber === 5
+              ? "Both batteries remained depleted too long to sustain the master network. Restart, recharge at the relays, and preserve reserve for overdrive."
             : "Both batteries depleted before the rotor could be restored. Restart the level and manage the reserve carefully.";
 
-    const elapsed = levelNumber === 4
+    const elapsed = levelNumber === 5
+      ? state.levelFive.elapsed
+      : levelNumber === 4
       ? state.levelFour.elapsed
       : levelNumber === 3
       ? state.levelThree.elapsed
@@ -3719,10 +4255,13 @@
     const stats = [
       ["DIVE TIME", formatElapsedTime(elapsed)],
       ["BATTERY 01 / 02", `${Math.round(getBatteryPercent(0))}% / ${Math.round(getBatteryPercent(1))}%`],
-      [levelNumber === 4 ? "ROTOR SYNC / OVERDRIVE"
+      [levelNumber === 5 ? "MASTER ROTORS / OVERDRIVE"
+        : levelNumber === 4 ? "ROTOR SYNC / OVERDRIVE"
         : levelNumber === 3 ? "OBJECTIVES / RELAYS"
           : levelNumber === 2 ? "CONNECTED RELAYS" : "POWER HOLD",
-        levelNumber === 4
+        levelNumber === 5
+          ? `${Math.round(state.rotorRpm)} / ${Math.round(state.levelFour.rotorTwo.rpm)} / ${Math.round(state.levelFive.rotorThree.rpm)} RPM · ${state.levelFive.overdriveUsed ? "USED" : "NOT USED"}`
+          : levelNumber === 4
           ? `${Math.round(state.rotorRpm)} / ${Math.round(state.levelFour.rotorTwo.rpm)} RPM · ${state.levelFour.overdriveUsed ? "USED" : "NOT USED"}`
           : levelNumber === 3
           ? `${success ? "12" : state.levelThree.stage} / 12 · ${state.levelTwo.stations.filter((station) => station.connected).length} / 2`
@@ -3733,7 +4272,19 @@
     if (levelNumber === 4) {
       stats.push(["OBJECTIVES COMPLETED", `${success ? "13" : state.levelFour.stage} / 13`]);
     }
+    if (levelNumber === 5) {
+      stats.push(["OBJECTIVES / RELAYS", `${success ? "14" : state.levelFive.stage} / 14 · ${state.levelTwo.stations.filter((station) => station.connected).length} / 3`]);
+      ui.victoryLevelList.replaceChildren();
+      for (let index = 1; index <= 5; index += 1) {
+        const item = document.createElement("span");
+        item.textContent = `LEVEL 0${index} · COMPLETE`;
+        ui.victoryLevelList.append(item);
+      }
+    } else {
+      ui.victoryLevelList.replaceChildren();
+    }
     ui.resultStats.classList.toggle("level-four-result", levelNumber === 4);
+    ui.resultStats.classList.toggle("level-five-result", levelNumber === 5);
     ui.resultStats.replaceChildren();
     for (const [label, value] of stats) {
       const item = document.createElement("span");
@@ -3745,7 +4296,11 @@
     }
     ui.tutorialCard.hidden = true;
     ui.result.hidden = false;
-    ui.continue.textContent = levelNumber === 4 ? "RETURN TO OPERATIONS" : "CONTINUE";
+    ui.continue.textContent = levelNumber === 5
+      ? "RETURN TO MAIN MENU"
+      : levelNumber === 4 ? "RETURN TO OPERATIONS" : "CONTINUE";
+    ui.restartLevel.textContent = levelNumber === 5
+      ? "↻  RESTART FINAL LEVEL" : "↻  RESTART LEVEL";
     updateHud();
   }
 
@@ -4154,6 +4709,150 @@
     }
   }
 
+  function updateLevelFive(delta) {
+    if (state.phase !== "playing") return;
+    const level = state.levelFive;
+    const stations = state.levelTwo.stations;
+    level.elapsed += delta;
+    level.overdriveCooldown = Math.max(0, level.overdriveCooldown - delta);
+
+    if (level.overdriveActive) {
+      const interlocksHeld = stations.length === 3 &&
+        stations.every((station) => station.connected && station.energized) &&
+        state.batteries.every(Boolean) &&
+        getBatteryPercent(0) >= 10 && getBatteryPercent(1) >= 10 &&
+        state.depth.zone < 2;
+      if (!interlocksHeld) {
+        setLevelFiveOverdrive(false);
+        notify("MASTER INTERLOCK · POWER OR PRESSURE UNSTABLE");
+      } else {
+        level.overdriveRemaining = Math.max(0, level.overdriveRemaining - delta);
+        if (level.overdriveRemaining <= 0) {
+          setLevelFiveOverdrive(false);
+          notify("ABYSSAL OVERDRIVE WINDOW CLOSED · RECHARGE AND RESET");
+        }
+      }
+    }
+
+    if (level.hazardPulse > 0) {
+      level.hazardPulse = Math.max(0, level.hazardPulse - delta);
+    } else {
+      level.hazardTimer -= delta;
+      if (level.hazardTimer <= 5 && !level.hazardWarning) {
+        level.hazardWarning = true;
+        notify("ABYSSAL SURGE WARNING · MOVE ABOVE THE AMBER LINE");
+      }
+      if (level.hazardTimer <= 0) {
+        level.hazardCount += 1;
+        level.hazardTimer = Math.max(12, 21 - level.hazardCount * 1.5);
+        level.hazardWarning = false;
+        level.hazardPulse = 1.4;
+        const pulseBoundary = state.depth.areaTop +
+          (state.depth.areaBottom - state.depth.areaTop) * 0.62;
+        if (state.player.y >= pulseBoundary) {
+          state.batteryEnergy = state.batteryEnergy.map((energy) => Math.max(0, energy - 3));
+          state.rotorRpm *= 0.78;
+          state.levelFour.rotorTwo.rpm *= 0.78;
+          level.rotorThree.rpm *= 0.78;
+          notify("PRESSURE SURGE HIT · RESERVES −3% · ROTOR SPEED REDUCED");
+          updateBatteryWarnings();
+        } else {
+          notify("PRESSURE SURGE PASSED · UPPER ROUTE CLEAR");
+        }
+      }
+    }
+
+    const allBatteriesDepleted = state.batteryEnergy.every((energy) => energy <= 0);
+    const recoveryInProgress = state.batteryCharging.some(Boolean) && isChargerAvailable();
+    level.depletionTimer = allBatteriesDepleted && !recoveryInProgress
+      ? level.depletionTimer + delta : 0;
+    if (level.depletionTimer >= 10) {
+      setLevelFiveOverdrive(false);
+      finishLevel(false, "battery");
+      return;
+    }
+
+    let completedObjective = false;
+    if (level.stage === 0 && level.elapsed >= 0.8) {
+      level.stage = 1;
+      completedObjective = true;
+    } else if (level.stage === 1 && isPlayerNear("commutator")) {
+      level.stage = 2;
+      completedObjective = true;
+    } else if (level.stage === 2 && state.levelTwo.activeStation === 0 &&
+      areActiveStationContactsAligned() && !isAnyBrushMoving()) {
+      level.stage = 3;
+      completedObjective = true;
+    } else if (level.stage === 3 && stations[0].connected && stations[0].energized) {
+      level.stage = 4;
+      completedObjective = true;
+    } else if (level.stage === 4 && level.powerManaged &&
+      isBatteryAvailable(0) && isBatteryAvailable(1)) {
+      level.stage = 5;
+      completedObjective = true;
+    } else if (level.stage === 5) {
+      if (state.depth.zone >= 1) level.reachedWarningBand = true;
+      if (state.depth.zone === 0 && level.reachedWarningBand) {
+        level.returnedToSafeDepth = true;
+      }
+      if (level.returnedToSafeDepth && level.visitedStations[1]) {
+        level.stage = 6;
+        completedObjective = true;
+      }
+    } else if (level.stage === 6 && state.levelTwo.activeStation === 1 &&
+      areActiveStationContactsAligned() && !isAnyBrushMoving()) {
+      level.stage = 7;
+      completedObjective = true;
+    } else if (level.stage === 7 && stations[1].connected && stations[1].energized) {
+      level.stage = 8;
+      completedObjective = true;
+    } else if (level.stage === 8 && state.levelTwo.activeStation === 2) {
+      level.stage = 9;
+      completedObjective = true;
+    } else if (level.stage === 9 && stations[2].connected && stations[2].energized) {
+      level.stage = 10;
+      completedObjective = true;
+    } else if (level.stage === 10 && areLevelFiveRotorsSynchronized()) {
+      level.stage = 11;
+      completedObjective = true;
+    } else if (level.stage === 11 && level.masterActivated) {
+      level.stage = 12;
+      completedObjective = true;
+    } else if (level.stage === 12 && level.overdriveActive) {
+      level.stage = 13;
+      completedObjective = true;
+    }
+
+    const outputStable = level.stage === 13 && level.masterActivated &&
+      level.overdriveActive && stations.length === 3 &&
+      stations.every((station) => station.connected && station.energized) &&
+      areLevelFiveRotorsSynchronized(150) &&
+      state.rotorRpm >= 150 && state.levelFour.rotorTwo.rpm >= 150 &&
+      level.rotorThree.rpm >= 150 &&
+      isBatteryAvailable(0) && isBatteryAvailable(1) &&
+      getBatteryPercent(0) >= 10 && getBatteryPercent(1) >= 10 &&
+      state.depth.zone < 2;
+    level.objectiveHold = outputStable
+      ? Math.min(level.objectiveDuration, level.objectiveHold + delta)
+      : 0;
+    if (level.objectiveHold >= level.objectiveDuration) {
+      finishLevel(true);
+      return;
+    }
+
+    if (completedObjective) {
+      notify(`MISSION OBJECTIVE ${String(level.stage).padStart(2, "0")} COMPLETE`);
+      updateHud();
+    }
+    level.tutorialTimer += delta;
+    if (level.tutorialTimer >= 0.1) {
+      level.tutorialTimer %= 0.1;
+      updateLevelHud();
+      updateDepthHud();
+      updateLevelFiveHud();
+    }
+  }
+
   function isFirstStationAligned() {
     return state.levelTwo.activeStation === 0 &&
       areActiveStationContactsAligned() && !isAnyBrushMoving();
@@ -4169,6 +4868,12 @@
   function setCurrent(enabled) {
     state.current = enabled;
     syncElectricalSystem();
+    if (state.level.number === 5 && enabled && state.levelFive.stage >= 11 &&
+      state.levelTwo.activeStation === 0 &&
+      state.levelTwo.stations.slice(1).every((station) => station.energized) &&
+      state.electrical.flowing) {
+      state.levelFive.masterActivated = true;
+    }
     updateHud();
     if (!enabled) {
       notify("DIRECT CURRENT DISENGAGED");
@@ -4209,6 +4914,7 @@
     if (state.level.number === 2) state.levelTwo.powerManaged = true;
     if (state.level.number === 3) state.levelThree.powerManaged = true;
     if (state.level.number === 4) state.levelFour.powerManaged = true;
+    if (state.level.number === 5) state.levelFive.powerManaged = true;
     updateBatteryHud();
     updateBatterySystemHud();
     updateLevelHud();
@@ -4225,6 +4931,7 @@
     if (state.level.number === 2) state.levelTwo.powerManaged = true;
     if (state.level.number === 3) state.levelThree.powerManaged = true;
     if (state.level.number === 4) state.levelFour.powerManaged = true;
+    if (state.level.number === 5) state.levelFive.powerManaged = true;
     updateBatterySystemHud();
     updateLevelHud();
     const sourceLabels = ["AUTO BALANCE", "BATTERY 01 PRIORITY", "BATTERY 02 PRIORITY"];
@@ -4245,18 +4952,17 @@
       selectBrush(target === "brushOne" ? 0 : 1);
       return;
     }
-    if (target.startsWith("stationOneBrush") || target.startsWith("stationTwoBrush")) {
-      const stationIndex = target.startsWith("stationOne") ? 0 : 1;
+    if (target.startsWith("stationOneBrush") || target.startsWith("stationTwoBrush") ||
+      target.startsWith("stationThreeBrush")) {
+      const stationIndex = target.startsWith("stationOne") ? 0
+        : target.startsWith("stationTwo") ? 1 : 2;
       const brushIndex = target.endsWith("One") ? 0 : 1;
       if (state.levelTwo.activeStation !== stationIndex) activateStation(stationIndex);
       if (state.levelTwo.activeStation === stationIndex) selectBrush(brushIndex);
       return;
     }
-    if (target === "rotor" || target === "gearOne" || target === "gearTwo") {
-      selectRotorComponent(target);
-      return;
-    }
-    if (target === "rotorTwo") {
+    if (target === "rotor" || target === "rotorTwo" || target === "rotorThree" ||
+      target === "gearOne" || target === "gearTwo") {
       selectRotorComponent(target);
       return;
     }
@@ -4269,13 +4975,17 @@
       return;
     }
     if (target === "commutator") {
-      if (isRelayLevel() && state.levelTwo.activeStation === 1) {
+      if (isRelayLevel() && state.levelTwo.activeStation > 0) {
         activateStation(0);
         return;
       }
       setCurrent(!state.current);
     } else if (target === "stationTwo") {
-      if (state.levelTwo.activeStation === 0) activateStation(1);
+      if (state.levelTwo.activeStation === 0 ||
+        state.level.number === 5 && state.levelTwo.activeStation !== 1) activateStation(1);
+      else setCurrent(!state.current);
+    } else if (target === "stationThree") {
+      if (state.levelTwo.activeStation !== 2) activateStation(2);
       else setCurrent(!state.current);
     } else {
       toggleBattery(target === "batteryOne" ? 0 : 1);
@@ -4293,6 +5003,7 @@
     if (state.level.number === 2) state.levelTwo.powerManaged = true;
     if (state.level.number === 3) state.levelThree.powerManaged = true;
     if (state.level.number === 4) state.levelFour.powerManaged = true;
+    if (state.level.number === 5) state.levelFive.powerManaged = true;
     syncElectricalSystem();
     updateHud();
     notify(state.batteries[index] && !wasFlowing && state.electrical.flowing
@@ -4328,7 +5039,9 @@
     resetLevelProgress();
     state.phase = "playing";
     state.batteries = [true, true];
-    state.batteryEnergy = state.level.number === 4
+    state.batteryEnergy = state.level.number === 5
+      ? [88, 78]
+      : state.level.number === 4
       ? [94, 88]
       : state.level.number === 3
         ? [88, 80]
@@ -4347,6 +5060,7 @@
     state.rapidDrainWarning = false;
     state.current = false;
     state.levelFour = createLevelFourState();
+    state.levelFive = createLevelFiveState();
     if (isRelayLevel()) initializeLevelTwoState();
     else resetBrushContacts();
     state.levelThree = {
@@ -4370,7 +5084,7 @@
     state.electrical.flowOffset = 0;
     state.rotorAngle = 0;
     state.rotorRpm = 0;
-    state.rotorTargetRpm = state.level.number === 4 ? 150 : 120;
+    state.rotorTargetRpm = state.level.number >= 4 ? 150 : 120;
     state.selectedRotorComponent = null;
     state.selectedBrush = null;
     state.keys.clear();
@@ -4387,10 +5101,12 @@
     state.player.dashCostPending = 0;
     state.depth.progress = 0;
     state.depth.pressure = baselinePressureMpa +
-      (state.level.number === 4 ? 19.2
+      (state.level.number === 5 ? 32
+        : state.level.number === 4 ? 19.2
         : state.level.number === 3 ? 10.8 : state.level.number === 2 ? 5.4 : 0);
     state.depth.meters = baselineDepthMeters +
-      (state.level.number === 4 ? 1920
+      (state.level.number === 5 ? 3200
+        : state.level.number === 4 ? 1920
         : state.level.number === 3 ? 1080 : state.level.number === 2 ? 540 : 0);
     state.depth.zone = 0;
     state.depth.blocked = false;
@@ -4411,6 +5127,7 @@
     ui.pause.hidden = true;
     ui.result.hidden = true;
     ui.result.classList.remove("failure");
+    ui.result.classList.remove("final-victory");
     updateHud();
     updateInteractionHud();
     notify("SYSTEM REINITIALIZED · ALIGN BRUSH CONTACTS");
@@ -4438,6 +5155,14 @@
     state.level.number = 4;
     restartGame();
     notify("LEVEL 04 · ROTOR OVERDRIVE · POWER FACILITY ONLINE");
+  }
+
+  function startLevelFive() {
+    if (state.phase !== "complete" || state.level.number !== 4 ||
+      state.level.unlockedLevel < 5) return;
+    state.level.number = 5;
+    restartGame();
+    notify("LEVEL 05 · ABYSSAL MASTERMIND · MASTER INTERLOCKS ONLINE");
   }
 
   function resetLevelProgress() {
@@ -4471,6 +5196,8 @@
       }
       if (state.level.number === 4) {
         updateLevelFourRotors(delta);
+      } else if (state.level.number === 5) {
+        updateLevelFiveRotors(delta);
       } else {
         const targetRpm = isCurrentFlowing() ? state.rotorTargetRpm : 0;
         const response = targetRpm > state.rotorRpm ? 2.4 : 5.2;
@@ -4480,6 +5207,7 @@
       updateContactSparks(delta);
       if (state.level.number === 3) updateLevelThree(delta);
       else if (state.level.number === 4) updateLevelFour(delta);
+      else if (state.level.number === 5) updateLevelFive(delta);
       else if (state.level.number === 2) updateLevelTwo(delta);
       else updateLevelOne(delta);
     }
@@ -4534,10 +5262,12 @@
     if (state.level.number === 1) startLevelTwo();
     else if (state.level.number === 2) startLevelThree();
     else if (state.level.number === 3) startLevelFour();
+    else if (state.level.number === 4) startLevelFive();
     else {
       state.level.number = 1;
       state.phase = "title";
       ui.result.hidden = true;
+      ui.result.classList.remove("final-victory");
       ui.title.classList.remove("dismissed");
       ui.continue.textContent = "CONTINUE";
       updateHud();
@@ -4546,6 +5276,9 @@
   ui.dashControl.addEventListener("click", tryDash);
   ui.overdriveControl.addEventListener("click", () =>
     setLevelFourOverdrive(!state.levelFour.overdriveActive)
+  );
+  ui.levelFiveOverdriveControl.addEventListener("click", () =>
+    setLevelFiveOverdrive(!state.levelFive.overdriveActive)
   );
   ui.restartLevel.addEventListener("click", restartGame);
   ui.batteryOne.addEventListener("click", () => toggleBattery(0));
@@ -4581,6 +5314,8 @@
       tryDash();
     } else if (key === "o" && state.phase === "playing" && state.level.number === 4) {
       setLevelFourOverdrive(!state.levelFour.overdriveActive);
+    } else if (key === "o" && state.phase === "playing" && state.level.number === 5) {
+      setLevelFiveOverdrive(!state.levelFive.overdriveActive);
     } else if (key === "t" && state.phase === "playing") {
       cycleRotorComponent();
     } else if (key === "v") {
@@ -4599,11 +5334,16 @@
     } else if (key === "q" && state.phase === "playing" && state.selectedBrush !== null) {
       rotateSelectedBrush(-1);
     } else if (key === "e" && state.phase === "playing" &&
-      isRelayLevel() && state.levelTwo.activeStation === 0 &&
+      isRelayLevel() && (state.levelTwo.activeStation === 0 ||
+        state.level.number === 5 && state.levelTwo.activeStation !== 1) &&
       isPlayerNear("stationTwo")) {
       interactWithTarget("stationTwo");
     } else if (key === "e" && state.phase === "playing" &&
-      isRelayLevel() && state.levelTwo.activeStation === 1 &&
+      state.level.number === 5 && state.levelTwo.activeStation !== 2 &&
+      isPlayerNear("stationThree")) {
+      interactWithTarget("stationThree");
+    } else if (key === "e" && state.phase === "playing" &&
+      isRelayLevel() && state.levelTwo.activeStation > 0 &&
       isPlayerNear("commutator")) {
       interactWithTarget("commutator");
     } else if (key === "e" && state.phase === "playing" && state.selectedBrush !== null) {

@@ -30,13 +30,14 @@
           <h1 id="level-title">ABYSSAL INITIATION</h1>
           <div class="level-objective">
             <span id="level-objective">ALIGN BRUSH CONTACTS TO RESTORE POWER</span>
+            <b id="level-five-stage" hidden>STAGE 1 / 6</b>
             <div class="level-progress" role="progressbar" aria-label="Level 1 progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <i id="level-progress-meter"></i>
             </div>
             <b id="level-progress-value">00%</b>
           </div>
         </div>
-        <div class="level-chip"><span>LEVEL</span><b id="level-value">01</b><span>/ 04</span></div>
+        <div class="level-chip"><span>LEVEL</span><b id="level-value">01</b><span>/ 05</span></div>
       </section>
 
       <section class="telemetry" aria-label="Machine telemetry">
@@ -83,6 +84,7 @@
               <span>STATION 01 <b id="station-one-status">OPEN</b></span>
               <i aria-hidden="true">→</i>
               <span>STATION 02 <b id="station-two-status">LOCKED</b></span>
+              <span id="station-three-row" hidden>STATION 03 <b id="station-three-status">LOCKED</b></span>
             </div>
             <div class="level-four-readout" id="level-four-readout" aria-label="Level 4 rotor status" hidden>
               <span>ROTOR 01 <b id="level-four-rotor-one">OFFLINE</b></span>
@@ -91,6 +93,16 @@
               <span>OVERDRIVE <b id="level-four-overdrive">STANDBY</b></span>
               <span>COOLDOWN <b id="level-four-cooldown">READY</b></span>
               <button id="overdrive-control" type="button" aria-pressed="false">ENGAGE OVERDRIVE</button>
+            </div>
+            <div class="level-five-readout" id="level-five-readout" aria-label="Level 5 abyssal machinery status" hidden>
+              <span>MASTER <b id="level-five-master">LOCKED</b></span>
+              <span>ROTOR 01 <b id="level-five-rotor-one">OFFLINE</b></span>
+              <span>ROTOR 02 <b id="level-five-rotor-two">OFFLINE</b></span>
+              <span>ROTOR 03 <b id="level-five-rotor-three">OFFLINE</b></span>
+              <span>SYNC <b id="level-five-sync">WAITING</b></span>
+              <span>OVERDRIVE <b id="level-five-overdrive">STANDBY</b></span>
+              <span>COOLDOWN <b id="level-five-cooldown">READY</b></span>
+              <button id="level-five-overdrive-control" type="button" aria-pressed="false">ENGAGE ABYSSAL OVERDRIVE</button>
             </div>
             <div class="node-counts">
               <span>ACTIVE NODES <b id="active-node-count">00</b></span>
@@ -231,7 +243,7 @@
           <h2 id="title-heading">NAUTILUS<br><span>COMMUTATOR</span></h2>
           <p class="title-copy">At the edge of the abyss, the station has gone dark.<br>Restore the current. Discover what stirs below.</p>
           <button class="start-button" id="start-button" type="button"><span>INITIALIZE DIVE</span><b aria-hidden="true">→</b></button>
-          <div class="title-meta"><span>4 OPERATIONS</span><i></i><span>ONE CHANCE TO RESTORE POWER</span></div>
+          <div class="title-meta"><span>5 OPERATIONS</span><i></i><span>ONE CHANCE TO RESTORE POWER</span></div>
         </div>
         <span class="title-coordinate">68° 14′ S&nbsp; / &nbsp;31° 09′ E</span>
         <span class="title-warning"><span class="status-dot"></span> REMOTE SIGNAL DETECTED</span>
@@ -247,6 +259,7 @@
           <h2 id="level-result-title">ABYSSAL INITIATION</h2>
           <p id="level-result-message">The commutator is online. The trench is alive again.</p>
           <div class="result-stats" id="level-result-stats" aria-label="Performance summary"></div>
+          <div class="victory-level-list" id="victory-level-list" aria-label="Completed levels" hidden></div>
           <div class="result-actions">
             <button class="start-button" id="continue-button" type="button"><span>CONTINUE</span><b aria-hidden="true">→</b></button>
             <button class="pause-restart" id="restart-level-button" type="button">↻ &nbsp; RESTART LEVEL</button>
