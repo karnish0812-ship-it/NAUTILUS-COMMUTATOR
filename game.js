@@ -12,6 +12,16 @@
     continueGame: document.getElementById("continue-game-button"),
     menuSaveStatus: document.getElementById("menu-save-status"),
     reducedMotion: document.getElementById("reduced-motion-control"),
+    masterVolume: document.getElementById("master-volume-control"),
+    masterVolumeValue: document.getElementById("master-volume-value"),
+    musicVolume: document.getElementById("music-volume-control"),
+    musicVolumeValue: document.getElementById("music-volume-value"),
+    sfxVolume: document.getElementById("sfx-volume-control"),
+    sfxVolumeValue: document.getElementById("sfx-volume-value"),
+    muteAudio: document.getElementById("mute-audio-control"),
+    visualEffects: document.getElementById("visual-effects-control"),
+    reducedVisualEffects: document.getElementById("reduced-visual-effects-control"),
+    audioStatus: document.getElementById("audio-status"),
     levelSelectButton: document.getElementById("level-select-button"),
     settingsButton: document.getElementById("settings-button"),
     helpButton: document.getElementById("help-button"),
@@ -678,7 +688,7 @@
     { number: 5, title: "ABYSSAL MASTERMIND", description: "Restore the deep-facility network and stabilize its master rotor under extreme pressure." }
   ];
   const saveKey = "nautilus-commutator-save";
-  const saveVersion = 1;
+  const saveVersion = 2;
   const saveData = {
     version: saveVersion,
     unlockedLevels: [1],
@@ -686,7 +696,15 @@
     currentLevel: 1,
     resumeAvailable: false,
     highScores: {},
-    settings: { reducedMotion: false }
+    settings: {
+      reducedMotion: false,
+      masterVolume: 70,
+      musicVolume: 45,
+      sfxVolume: 65,
+      muted: false,
+      visualEffects: true,
+      reducedVisualEffects: false
+    }
   };
   let saveNotice = "";
   const interactionTargets = [
@@ -769,6 +787,22 @@
     document.documentElement.classList.toggle("reduce-motion", enabled);
   }
 
+  function normalizeVolume(value, fallback) {
+    return Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : fallback;
+  }
+
+  function applySettingsToControls() {
+    ui.masterVolume.value = String(saveData.settings.masterVolume);
+    ui.masterVolumeValue.value = `${saveData.settings.masterVolume}%`;
+    ui.musicVolume.value = String(saveData.settings.musicVolume);
+    ui.musicVolumeValue.value = `${saveData.settings.musicVolume}%`;
+    ui.sfxVolume.value = String(saveData.settings.sfxVolume);
+    ui.sfxVolumeValue.value = `${saveData.settings.sfxVolume}%`;
+    ui.muteAudio.checked = saveData.settings.muted;
+    ui.visualEffects.checked = saveData.settings.visualEffects;
+    ui.reducedVisualEffects.checked = saveData.settings.reducedVisualEffects;
+  }
+
   function loadGameData() {
     let serialized;
     try {
@@ -794,7 +828,7 @@
       return;
     }
     const validShape = loaded && typeof loaded === "object" &&
-      loaded.version === saveVersion &&
+      (loaded.version === 1 || loaded.version === saveVersion) &&
       Array.isArray(loaded.unlockedLevels) &&
       Array.isArray(loaded.completedLevels) &&
       Number.isInteger(loaded.currentLevel) &&
@@ -840,8 +874,21 @@
     saveData.resumeAvailable = loaded.resumeAvailable && currentLevel <= unlockedLevel;
     saveData.highScores = highScores;
     saveData.settings.reducedMotion = loaded.settings.reducedMotion;
+    if (loaded.version >= 2) {
+      saveData.settings.masterVolume = normalizeVolume(loaded.settings.masterVolume, 70);
+      saveData.settings.musicVolume = normalizeVolume(loaded.settings.musicVolume, 45);
+      saveData.settings.sfxVolume = normalizeVolume(loaded.settings.sfxVolume, 65);
+      saveData.settings.muted = typeof loaded.settings.muted === "boolean"
+        ? loaded.settings.muted : false;
+      saveData.settings.visualEffects = typeof loaded.settings.visualEffects === "boolean"
+        ? loaded.settings.visualEffects : true;
+      saveData.settings.reducedVisualEffects = typeof loaded.settings.reducedVisualEffects === "boolean"
+        ? loaded.settings.reducedVisualEffects : false;
+    }
     state.level.unlockedLevel = unlockedLevel;
     applyReducedMotionSetting(saveData.settings.reducedMotion);
+    applySettingsToControls();
+    audio.applySettings();
     saveNotice = saveData.resumeAvailable ? `SAVE LOADED · LEVEL 0${currentLevel} READY` : "";
     updateMenuState();
   }
@@ -859,7 +906,7 @@
       currentLevel: saveData.currentLevel,
       resumeAvailable: saveData.resumeAvailable,
       highScores: { ...saveData.highScores },
-      settings: { reducedMotion: saveData.settings.reducedMotion }
+      settings: { ...saveData.settings }
     };
     try {
       window.localStorage.setItem(saveKey, JSON.stringify(data));
@@ -874,6 +921,289 @@
     updateMenuState();
     return true;
   }
+
+  const audio = (() => {
+    let audioContext = null;
+    let masterGain = null;
+    let musicGain = null;
+    let sfxGain = null;
+    let musicOscillators = [];
+    let musicNoiseGain = null;
+    let musicFilter = null;
+    let initialized = false;
+    let musicMode = "";
+    let musicModeLevel = 0.2;
+    let effectsElapsed = 0;
+    const activeVoices = new Set();
+    const lastPlayed = new Map();
+    const previous = {
+      phase: null,
+      flowing: false,
+      rotorActive: false,
+      rotorHigh: false,
+      batteryDraining: false,
+      batteryLow: [false, false],
+      pressureWarning: false,
+      hazardWarning: false,
+      hazardActive: false,
+      enemyAlerted: false,
+      overdrive: false,
+      movementElapsed: 0
+    };
+    const effects = {
+      ui: { frequency: 620, duration: 0.055, volume: 0.12, cooldown: 0.045 },
+      movement: { frequency: 185, endFrequency: 120, duration: 0.11, volume: 0.055, cooldown: 1.2 },
+      brush: { frequency: 440, endFrequency: 310, duration: 0.12, volume: 0.15, cooldown: 0.08 },
+      aligned: { frequency: 760, endFrequency: 980, duration: 0.2, volume: 0.22, cooldown: 0.2 },
+      connect: { frequency: 310, endFrequency: 620, duration: 0.32, volume: 0.22, cooldown: 0.2 },
+      disconnect: { frequency: 360, endFrequency: 170, duration: 0.22, volume: 0.16, cooldown: 0.2 },
+      incorrect: { frequency: 175, endFrequency: 105, duration: 0.2, volume: 0.17, cooldown: 0.2 },
+      charge: { frequency: 420, endFrequency: 720, duration: 0.24, volume: 0.16, cooldown: 0.25 },
+      drain: { frequency: 128, endFrequency: 92, duration: 0.24, volume: 0.075, cooldown: 2.5 },
+      lowBattery: { frequency: 250, endFrequency: 190, duration: 0.3, volume: 0.22, cooldown: 1.2 },
+      rotorStart: { frequency: 90, endFrequency: 190, duration: 0.55, volume: 0.22, cooldown: 0.5 },
+      rotorHigh: { frequency: 165, endFrequency: 280, duration: 0.34, volume: 0.14, cooldown: 1.2 },
+      rotorStop: { frequency: 190, endFrequency: 82, duration: 0.34, volume: 0.19, cooldown: 0.5 },
+      overdrive: { frequency: 120, endFrequency: 330, duration: 0.6, volume: 0.25, cooldown: 0.8 },
+      pressure: { frequency: 115, endFrequency: 78, duration: 0.48, volume: 0.2, cooldown: 1.5 },
+      hazard: { frequency: 260, endFrequency: 140, duration: 0.38, volume: 0.2, cooldown: 1.5 },
+      enemy: { frequency: 330, endFrequency: 250, duration: 0.36, volume: 0.16, cooldown: 1.5 },
+      success: { frequency: 520, endFrequency: 880, duration: 0.65, volume: 0.24, cooldown: 1 },
+      failure: { frequency: 230, endFrequency: 72, duration: 0.72, volume: 0.24, cooldown: 1 }
+    };
+
+    function reportAudioError(error) {
+      console.warn("Procedural audio is unavailable in this browser session.", error);
+      ui.audioStatus.textContent = "AUDIO UNAVAILABLE · GAMEPLAY CONTINUES WITHOUT SOUND";
+    }
+
+    function smoothValue(param, value, seconds = 0.22) {
+      if (!audioContext || !param) return;
+      const now = audioContext.currentTime;
+      param.cancelScheduledValues(now);
+      param.setTargetAtTime(value, now, seconds);
+    }
+
+    function initialize() {
+      if (initialized) return Boolean(audioContext);
+      initialized = true;
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) {
+        ui.audioStatus.textContent = "WEB AUDIO UNAVAILABLE · GAMEPLAY CONTINUES WITHOUT SOUND";
+        return false;
+      }
+
+      try {
+        audioContext = new AudioContextConstructor();
+        masterGain = audioContext.createGain();
+        musicGain = audioContext.createGain();
+        sfxGain = audioContext.createGain();
+        musicFilter = audioContext.createBiquadFilter();
+        musicFilter.type = "lowpass";
+        musicFilter.frequency.value = 620;
+        musicGain.connect(masterGain);
+        sfxGain.connect(masterGain);
+        masterGain.connect(audioContext.destination);
+
+        const notes = [1, 1.5, 2.01];
+        const levels = [0.27, 0.1, 0.045];
+        musicOscillators = [];
+        for (let index = 0; index < notes.length; index += 1) {
+          const oscillator = audioContext.createOscillator();
+          const voiceGain = audioContext.createGain();
+          oscillator.type = index === 1 ? "triangle" : "sine";
+          oscillator.frequency.value = 46.25 * notes[index];
+          voiceGain.gain.value = levels[index];
+          oscillator.connect(voiceGain);
+          voiceGain.connect(musicFilter);
+          musicOscillators.push(oscillator);
+          oscillator.start();
+        }
+        musicNoiseGain = audioContext.createGain();
+        musicNoiseGain.gain.value = 0.11;
+        musicFilter.connect(musicGain);
+
+        const noiseBuffer = audioContext.createBuffer(
+          1, audioContext.sampleRate * 2, audioContext.sampleRate
+        );
+        const noiseData = noiseBuffer.getChannelData(0);
+        for (let index = 0; index < noiseData.length; index += 1) {
+          noiseData[index] = (Math.random() * 2 - 1) * 0.3;
+        }
+        const noiseSource = audioContext.createBufferSource();
+        const noiseFilter = audioContext.createBiquadFilter();
+        noiseFilter.type = "lowpass";
+        noiseFilter.frequency.value = 180;
+        noiseSource.buffer = noiseBuffer;
+        noiseSource.loop = true;
+        noiseSource.connect(noiseFilter);
+        noiseFilter.connect(musicNoiseGain);
+        noiseSource.start();
+        applySettings();
+        ui.audioStatus.textContent = "PROCEDURAL AUDIO READY · NO EXTERNAL ASSETS";
+        syncMusicMode();
+        return true;
+      } catch (error) {
+        reportAudioError(error);
+        return false;
+      }
+    }
+
+    function syncMusicMode() {
+      if (!audioContext || !musicGain) return;
+      const phase = state.phase;
+      const level = Math.max(1, Math.min(5, state.level.number));
+      const mode = `${phase}-${level}`;
+      if (mode === musicMode) return;
+      musicMode = mode;
+      const root = phase === "playing" ? 41.2 + level * 2.1
+        : phase === "complete" ? 55
+          : phase === "failed" ? 38.9 : 46.25;
+      musicModeLevel = phase === "playing" ? 0.38
+        : phase === "paused" ? 0.035
+          : phase === "complete" || phase === "failed" ? 0.24 : 0.2;
+      const intervals = phase === "failed" ? [1, 1.19, 1.42] : [1, 1.5, 2.01];
+      for (let index = 0; index < musicOscillators.length; index += 1) {
+        smoothValue(musicOscillators[index].frequency, root * intervals[index], 0.7);
+      }
+      smoothValue(musicGain.gain, saveData.settings.muted ? 0
+        : saveData.settings.musicVolume / 100 * musicModeLevel, 0.8);
+      smoothValue(musicFilter.frequency, phase === "playing" ? 720 : 540, 0.8);
+    }
+
+    function applySettings() {
+      if (!audioContext) return;
+      const muted = saveData.settings.muted;
+      smoothValue(masterGain.gain, muted ? 0 : saveData.settings.masterVolume / 100, 0.12);
+      smoothValue(musicGain.gain, muted ? 0
+        : saveData.settings.musicVolume / 100 * musicModeLevel, 0.15);
+      smoothValue(sfxGain.gain, muted ? 0 : saveData.settings.sfxVolume / 100, 0.12);
+      syncMusicMode();
+    }
+
+    function unlock() {
+      if (!initialize() || !audioContext) return;
+      if (audioContext.state === "suspended") {
+        audioContext.resume().then(() => {
+          ui.audioStatus.textContent = "PROCEDURAL AUDIO READY · NO EXTERNAL ASSETS";
+          syncMusicMode();
+        }).catch(reportAudioError);
+      } else {
+        syncMusicMode();
+      }
+    }
+
+    function play(name) {
+      if (!audioContext || audioContext.state !== "running" ||
+        saveData.settings.muted || saveData.settings.sfxVolume === 0 ||
+        activeVoices.size >= 8) return;
+      const effect = effects[name];
+      if (!effect) return;
+      const nowMs = performance.now();
+      const previousTime = lastPlayed.get(name) || 0;
+      if (nowMs - previousTime < effect.cooldown * 1000) return;
+      lastPlayed.set(name, nowMs);
+      try {
+        const oscillator = audioContext.createOscillator();
+        const envelope = audioContext.createGain();
+        const now = audioContext.currentTime;
+        const end = now + effect.duration;
+        oscillator.type = name === "incorrect" || name === "pressure" ? "triangle" : "sine";
+        oscillator.frequency.setValueAtTime(effect.frequency, now);
+        oscillator.frequency.exponentialRampToValueAtTime(
+          Math.max(20, effect.endFrequency || effect.frequency * 0.82), end
+        );
+        envelope.gain.setValueAtTime(0.0001, now);
+        envelope.gain.linearRampToValueAtTime(effect.volume, now + 0.025);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, end);
+        oscillator.connect(envelope);
+        envelope.connect(sfxGain);
+        activeVoices.add(oscillator);
+        oscillator.onended = () => {
+          activeVoices.delete(oscillator);
+          oscillator.disconnect();
+          envelope.disconnect();
+        };
+        oscillator.start(now);
+        oscillator.stop(end + 0.02);
+      } catch (error) {
+        reportAudioError(error);
+      }
+    }
+
+    function update(delta) {
+      syncMusicMode();
+      if (!audioContext || audioContext.state !== "running") return;
+      const flowing = state.electrical.flowing;
+      const rotorActive = state.rotorRpm > 8;
+      const rotorHigh = state.rotorRpm >= 120 ||
+        state.levelFour.rotorTwo.rpm >= 120 || state.levelFive.rotorThree.rpm >= 120;
+      const batteryDraining = state.phase === "playing" && state.batteryStats.drainRate > 0.2;
+      const batteryLow = [getBatteryPercent(0) <= lowBatteryThreshold, getBatteryPercent(1) <= lowBatteryThreshold];
+      const hazards = state.threats ? state.threats.hazards : [];
+      const hazardWarning = hazards.some((hazard) => hazard.enabled && hazard.warning);
+      const hazardActive = hazards.some((hazard) => hazard.enabled && hazard.activeRemaining > 0);
+      const enemyAlerted = state.threats &&
+        state.threats.enemies.some((enemy) => enemy.enabled && enemy.hostile && enemy.alerted);
+      const pressureWarning = state.depth.zone > 0;
+      const overdrive = state.levelFour.overdriveActive || state.levelFive.overdriveActive;
+
+      if (state.phase !== previous.phase) {
+        if (state.phase === "complete") play("success");
+        else if (state.phase === "failed") play("failure");
+        previous.phase = state.phase;
+      }
+      if (flowing !== previous.flowing) {
+        if (flowing) play("connect");
+        else if (previous.flowing) play("disconnect");
+        previous.flowing = flowing;
+      }
+      if (rotorActive !== previous.rotorActive) {
+        play(rotorActive ? "rotorStart" : "rotorStop");
+        previous.rotorActive = rotorActive;
+      }
+      if (rotorHigh && !previous.rotorHigh) play("rotorHigh");
+      if (batteryDraining && !previous.batteryDraining) play("drain");
+      previous.rotorHigh = rotorHigh;
+      previous.batteryDraining = batteryDraining;
+      for (let index = 0; index < batteryLow.length; index += 1) {
+        if (batteryLow[index] && !previous.batteryLow[index]) play("lowBattery");
+        previous.batteryLow[index] = batteryLow[index];
+      }
+      if (pressureWarning && !previous.pressureWarning) play("pressure");
+      if (hazardWarning && !previous.hazardWarning) play("hazard");
+      if (hazardActive && !previous.hazardActive) play("hazard");
+      if (enemyAlerted && !previous.enemyAlerted) play("enemy");
+      if (overdrive && !previous.overdrive) play("overdrive");
+      previous.pressureWarning = pressureWarning;
+      previous.hazardWarning = hazardWarning;
+      previous.hazardActive = hazardActive;
+      previous.enemyAlerted = enemyAlerted;
+      previous.overdrive = overdrive;
+
+      effectsElapsed += delta;
+      if (state.phase === "playing" && state.player.moving) {
+        previous.movementElapsed += delta;
+        if (previous.movementElapsed >= 1.25) {
+          play("movement");
+          previous.movementElapsed = 0;
+        }
+      } else {
+        previous.movementElapsed = 0;
+      }
+      if (effectsElapsed >= 0.75) {
+        effectsElapsed = 0;
+        if (!saveData.settings.muted) {
+          const intensity = Math.min(0.28, state.rotorRpm / 900) +
+            (pressureWarning ? 0.04 : 0);
+          const modeLevel = state.phase === "playing" ? 0.38 + intensity : musicModeLevel;
+          smoothValue(musicGain.gain, saveData.settings.musicVolume / 100 * modeLevel, 0.5);
+        }
+      }
+    }
+
+    return { applySettings, unlock, play, update };
+  })();
 
   const playerHalfWidth = 9;
   const playerHalfHeight = 11;
@@ -1967,6 +2297,101 @@
     else drawIntroInfrastructure();
   }
 
+  function drawAmbientEffects(time) {
+    if (!saveData.settings.visualEffects) return;
+    const { width, height } = state;
+    const reduced = saveData.settings.reducedVisualEffects;
+    context.save();
+    context.globalAlpha = reduced ? 0.055 : 0.11;
+    for (let index = 0; index < 3; index += 1) {
+      const drift = ((time * (7 + index * 2) + index * width * 0.39) % (width + 180)) - 90;
+      const beam = context.createLinearGradient(drift, 0, drift + 70, height * 0.82);
+      beam.addColorStop(0, "#75f4ef00");
+      beam.addColorStop(0.5, index === 1 ? "#6ecad21a" : "#7ce9e51a");
+      beam.addColorStop(1, "#62dbe900");
+      context.fillStyle = beam;
+      context.beginPath();
+      context.moveTo(drift - 22, 0);
+      context.lineTo(drift + 22, 0);
+      context.lineTo(drift + 138, height * 0.82);
+      context.lineTo(drift + 58, height * 0.82);
+      context.closePath();
+      context.fill();
+    }
+    const causticAlpha = reduced ? 0.022 : 0.045;
+    context.globalAlpha = causticAlpha;
+    context.fillStyle = "#9cece4";
+    for (let index = 0; index < 5; index += 1) {
+      const x = ((time * 22 + index * width * 0.27) % (width + 80)) - 40;
+      const y = state.bounds.top + 10 + index * 13 + Math.sin(time + index) * 2;
+      context.fillRect(x, y, 34 + index * 3, 1);
+    }
+    context.restore();
+  }
+
+  function drawMechanicalEnergyEffect(time) {
+    if (!saveData.settings.visualEffects || !state.electrical.flowing) return;
+    const intensity = Math.min(0.18, 0.035 + state.rotorRpm / 950);
+    const pulse = saveData.settings.reducedVisualEffects
+      ? intensity * 0.55
+      : intensity * (0.82 + Math.sin(time * 3.2) * 0.18);
+    const radius = 52 * state.machine.scale + Math.min(30, state.rotorRpm * 0.08);
+    const glow = context.createRadialGradient(
+      state.machine.x, state.machine.y, radius * 0.12,
+      state.machine.x, state.machine.y, radius
+    );
+    glow.addColorStop(0, "#62e5e200");
+    glow.addColorStop(0.62, "#62e5e200");
+    glow.addColorStop(1, "#62e5e2");
+    context.save();
+    context.globalAlpha = pulse;
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(state.machine.x, state.machine.y, radius, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function drawPressureEffects(time) {
+    if (!saveData.settings.visualEffects) return;
+    const zone = state.depth.zone;
+    const levelPulse = state.level.number === 3 ? state.levelThree.hazardPulse
+      : state.level.number === 4 ? state.levelFour.hazardPulse
+        : state.level.number === 5 ? state.levelFive.hazardPulse : 0;
+    if (zone === 0 && levelPulse <= 0) return;
+    const reduced = saveData.settings.reducedVisualEffects;
+    const zoneIntensity = zone >= 2 ? 0.09 : zone === 1 ? 0.045 : 0;
+    const pulseIntensity = Math.min(0.1, levelPulse * (reduced ? 0.018 : 0.035));
+    const flicker = reduced ? 1 : 0.82 + Math.sin(time * 5) * 0.18;
+    const alpha = Math.min(0.16, (zoneIntensity + pulseIntensity) * flicker);
+    const color = zone >= 2 || levelPulse > 1.2 ? "#e76d64" : "#e5aa6e";
+    const gradient = context.createRadialGradient(
+      state.width / 2, state.height / 2, Math.min(state.width, state.height) * 0.18,
+      state.width / 2, state.height / 2, Math.max(state.width, state.height) * 0.72
+    );
+    gradient.addColorStop(0, "#00000000");
+    gradient.addColorStop(0.62, `${color}00`);
+    gradient.addColorStop(1, color);
+    context.save();
+    context.globalAlpha = alpha;
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, state.width, state.height);
+    if (!reduced && zone >= 2) {
+      context.globalAlpha = alpha * 0.22;
+      context.strokeStyle = "#f4a18c";
+      context.lineWidth = 1;
+      for (let index = 0; index < 4; index += 1) {
+        const y = state.bounds.top + 22 + index * 18 +
+          Math.sin(time * 3 + index) * 2;
+        context.beginPath();
+        context.moveTo(0, y);
+        context.lineTo(state.width, y + Math.sin(time * 2 + index) * 2);
+        context.stroke();
+      }
+    }
+    context.restore();
+  }
+
   function drawLevelThreeInfrastructure(time) {
     drawLevelTwoInfrastructure(time);
     const { width, height, bounds } = state;
@@ -2609,7 +3034,8 @@
 
   function drawParticles(delta) {
     context.save();
-    for (const particle of state.particles) {
+    for (let index = 0; index < state.particles.length; index += 1) {
+      const particle = state.particles[index];
       particle.y -= particle.speed * delta;
       particle.x += particle.drift * delta;
       if (particle.y < -4) {
@@ -2618,6 +3044,7 @@
       }
       if (particle.x < -5) particle.x = state.width + 5;
       if (particle.x > state.width + 5) particle.x = -5;
+      if (saveData.settings.reducedVisualEffects && index % 2 !== 0) continue;
       context.globalAlpha = particle.alpha;
       context.fillStyle = "#b9f5ef";
       context.beginPath();
@@ -3446,13 +3873,18 @@
   function drawScene(delta) {
     const time = performance.now() / 1000;
     drawBackground(time);
+    drawAmbientEffects(time);
     drawDepthZones(time);
     drawGameplayMachines();
-    drawElectricalSparks();
-    if (state.phase === "playing") drawParticles(delta);
-    else drawParticles(Math.min(delta, 0.016));
-    drawMovementBubbles();
+    drawMechanicalEnergyEffect(time);
+    if (saveData.settings.visualEffects) {
+      drawElectricalSparks();
+      if (state.phase === "playing") drawParticles(delta);
+      else drawParticles(Math.min(delta, 0.016));
+      drawMovementBubbles();
+    }
     drawThreatEnvironment(time);
+    drawPressureEffects(time);
     drawPlayer();
     drawCollisionFeedback();
   }
@@ -4303,7 +4735,8 @@
     }
 
     if (!completedRotation) return;
-    if (areActiveStationContactsAligned()) {
+    const aligned = areActiveStationContactsAligned();
+    if (aligned) {
       for (const brush of state.brushes) {
         brush.connected = true;
         brush.pulse = 1;
@@ -4311,7 +4744,8 @@
     }
     syncElectricalSystem();
     updateHud();
-    if (areActiveStationContactsAligned()) {
+    audio.play(aligned ? "aligned" : "incorrect");
+    if (aligned) {
       notify(state.electrical.flowing
         ? "DIRECT CURRENT RESTORED · ROTOR ENGAGED"
         : "BRUSH CONTACTS ALIGNED · CONNECTIONS RESTORED");
@@ -4327,6 +4761,7 @@
     state.selectedRotorComponent = null;
     state.selectedBrush = index;
     state.selectedTarget = index === 0 ? "brushOne" : "brushTwo";
+    audio.play("brush");
     updateInteractionHud();
     updateBrushControls();
     if (!isNearActiveStation()) {
@@ -4353,6 +4788,7 @@
       return;
     }
 
+    audio.play("brush");
     const currentWasFlowing = state.electrical.flowing;
     brush.position = (brush.position + direction + brushPositions.length) % brushPositions.length;
     brush.targetAngle += direction * Math.PI / 2;
@@ -6005,6 +6441,8 @@
       state.levelFive.masterActivated = true;
     }
     updateHud();
+    audio.play(!enabled ? "disconnect"
+      : state.electrical.flowing ? "connect" : "incorrect");
     if (!enabled) {
       notify("DIRECT CURRENT DISENGAGED");
     } else if (state.electrical.flowing) {
@@ -6125,6 +6563,7 @@
       return;
     }
     state.batteryCharging[index] = true;
+    audio.play("charge");
     markPowerManaged();
     updateBatteryHud();
     updateBatterySystemHud();
@@ -6208,6 +6647,7 @@
     }
     const wasFlowing = state.electrical.flowing;
     state.batteries[index] = !state.batteries[index];
+    audio.play("ui");
     if (state.level.number === 2) state.levelTwo.powerManaged = true;
     if (state.level.number === 3) state.levelThree.powerManaged = true;
     if (state.level.number === 4) state.levelFour.powerManaged = true;
@@ -6461,6 +6901,7 @@
       else if (state.level.number === 2) updateLevelTwo(delta);
       else updateLevelOne(delta);
     }
+    audio.update(delta);
     drawScene(delta);
     window.requestAnimationFrame(frame);
   }
@@ -6509,9 +6950,44 @@
   ui.menuBackButtons.forEach((button) => {
     button.addEventListener("click", () => setMenuView("home"));
   });
+  const volumeControls = [
+    { input: ui.masterVolume, output: ui.masterVolumeValue, setting: "masterVolume" },
+    { input: ui.musicVolume, output: ui.musicVolumeValue, setting: "musicVolume" },
+    { input: ui.sfxVolume, output: ui.sfxVolumeValue, setting: "sfxVolume" }
+  ];
+  volumeControls.forEach(({ input, output, setting }) => {
+    input.addEventListener("input", () => {
+      saveData.settings[setting] = normalizeVolume(Number(input.value), 0);
+      output.value = `${saveData.settings[setting]}%`;
+      audio.applySettings();
+    });
+    input.addEventListener("change", saveGameData);
+  });
+  ui.muteAudio.addEventListener("change", () => {
+    saveData.settings.muted = ui.muteAudio.checked;
+    audio.applySettings();
+    saveGameData();
+  });
+  ui.visualEffects.addEventListener("change", () => {
+    saveData.settings.visualEffects = ui.visualEffects.checked;
+    saveGameData();
+  });
+  ui.reducedVisualEffects.addEventListener("change", () => {
+    saveData.settings.reducedVisualEffects = ui.reducedVisualEffects.checked;
+    saveGameData();
+  });
   ui.reducedMotion.addEventListener("change", () => {
     applyReducedMotionSetting(ui.reducedMotion.checked);
     saveGameData();
+  });
+  document.addEventListener("pointerdown", () => audio.unlock());
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest("button");
+    if (button && button.closest("#title-screen, #pause-screen, #level-result-screen")) {
+      audio.play("ui");
+    }
   });
   ui.resume.addEventListener("click", pauseGame);
   ui.pauseRestart.addEventListener("click", restartGame);
@@ -6559,6 +7035,7 @@
 
   window.addEventListener("keydown", (event) => {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    audio.unlock();
     const key = event.key.toLowerCase();
     if (event.code === "Space") {
       event.preventDefault();
@@ -6645,6 +7122,7 @@
     if (document.hidden && state.phase === "playing") pauseGame();
   });
 
+  applySettingsToControls();
   loadGameData();
   setMenuView("home");
   syncElectricalSystem();

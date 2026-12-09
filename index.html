@@ -288,16 +288,42 @@
             <div class="menu-view-heading">
               <p class="eyebrow">OPERATOR CONFIGURATION</p>
               <h2 id="settings-heading">SETTINGS</h2>
-              <p>Preferences are saved on this device. Audio controls are unavailable because the current game has no audio system.</p>
+              <p>Preferences are saved on this device. Original ambient tones and effects are synthesized locally; no external audio files are required.</p>
             </div>
+            <div class="audio-controls" aria-label="Audio settings">
+              <label class="setting-row setting-range" for="master-volume-control">
+                <span><b>MASTER VOLUME</b><small>Overall game audio level.</small></span>
+                <input id="master-volume-control" type="range" min="0" max="100" step="1" value="70">
+                <output id="master-volume-value" for="master-volume-control">70%</output>
+              </label>
+              <label class="setting-row setting-range" for="music-volume-control">
+                <span><b>MUSIC VOLUME</b><small>Deep-sea synthesized ambience.</small></span>
+                <input id="music-volume-control" type="range" min="0" max="100" step="1" value="45">
+                <output id="music-volume-value" for="music-volume-control">45%</output>
+              </label>
+              <label class="setting-row setting-range" for="sfx-volume-control">
+                <span><b>SOUND EFFECTS</b><small>Machinery, current, and alerts.</small></span>
+                <input id="sfx-volume-control" type="range" min="0" max="100" step="1" value="65">
+                <output id="sfx-volume-value" for="sfx-volume-control">65%</output>
+              </label>
+            </div>
+            <label class="setting-row" for="mute-audio-control">
+              <span><b>MUTE AUDIO</b><small>Silence music and sound effects.</small></span>
+              <input id="mute-audio-control" type="checkbox">
+            </label>
             <label class="setting-row" for="reduced-motion-control">
               <span><b>REDUCED MOTION</b><small>Limit interface transitions and animation.</small></span>
               <input id="reduced-motion-control" type="checkbox">
             </label>
-            <div class="setting-row setting-unavailable">
-              <span><b>AUDIO</b><small>Music and sound effects are not implemented.</small></span>
-              <span>UNAVAILABLE</span>
-            </div>
+            <label class="setting-row" for="visual-effects-control">
+              <span><b>VISUAL EFFECTS</b><small>Underwater lighting, particles, and current glows.</small></span>
+              <input id="visual-effects-control" type="checkbox" checked>
+            </label>
+            <label class="setting-row" for="reduced-visual-effects-control">
+              <span><b>REDUCED VISUAL EFFECTS</b><small>Lower particle and lighting intensity.</small></span>
+              <input id="reduced-visual-effects-control" type="checkbox">
+            </label>
+            <p class="audio-status" id="audio-status" role="status">AUDIO STARTS AFTER YOUR FIRST INTERACTION</p>
             <button class="menu-back-button" data-menu-back type="button">← &nbsp; BACK TO MAIN MENU</button>
           </section>
 
