@@ -253,6 +253,15 @@ button { color: inherit; }
 .collision-readout #collision-indicator { display: inline-block; width: 5px; height: 5px; margin-right: 4px; border: 1px solid #62e5e2; border-radius: 50%; }
 .collision-readout #collision-indicator.warning { border-color: #e8c176; background: #e8c176; box-shadow: 0 0 6px #e8c17677; }
 .collision-readout #collision-indicator.blocked { border-color: #eb756f; background: #eb756f; box-shadow: 0 0 7px #eb756f88; }
+.threat-readout { display: flex; flex: 1 0 100%; align-items: center; justify-content: flex-end; gap: 12px; margin-top: -7px; color: #70898d; font: 6px var(--mono); letter-spacing: .05em; }
+.threat-readout > span { white-space: nowrap; }
+.threat-readout b { color: #a8c0c1; font-weight: 400; }
+.threat-readout b.warning { color: #f1ae7d; }
+.threat-readout b.danger { color: #eb756f; }
+.threat-readout b.safe { color: var(--cyan); }
+.threat-readout #threat-indicator { display: inline-block; width: 5px; height: 5px; margin-right: 4px; border: 1px solid #62e5e2; border-radius: 50%; }
+.threat-readout #threat-indicator.warning { border-color: #e8c176; background: #e8c176; box-shadow: 0 0 6px #e8c17677; }
+.threat-readout #threat-indicator.danger { border-color: #eb756f; background: #eb756f; box-shadow: 0 0 7px #eb756f88; }
 .collision-debug-hint kbd { padding: 1px 3px; border: 1px solid #a4cfca33; color: #b7cece; font: inherit; }
 .bottom-bar { position: relative; z-index: 2; min-height: 52px; margin-top: auto; padding-top: 11px; border-top: 1px solid #aedbd51d; }
 .game-status { gap: 10px; }
@@ -375,7 +384,7 @@ button { color: inherit; }
   .player-readouts { align-items: flex-start; flex-direction: column; gap: 6px; }
   .depth-pressure-readout { max-width: 100%; flex-wrap: wrap; gap: 5px; }
   .interaction-readout { flex-wrap: wrap; white-space: normal; }
-  .collision-readout { justify-content: flex-start; flex-wrap: wrap; gap: 7px; }
+  .collision-readout, .threat-readout { justify-content: flex-start; flex-wrap: wrap; gap: 7px; }
   .title-panel h2 { font-size: 36px; }
   .title-coordinate, .title-warning { bottom: 19px; font-size: 7px; }
   .title-warning { right: 14px; }

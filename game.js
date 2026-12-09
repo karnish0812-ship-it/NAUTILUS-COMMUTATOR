@@ -165,6 +165,11 @@
     interactionHint: document.getElementById("interaction-hint"),
     collisionIndicator: document.getElementById("collision-indicator"),
     collisionStatus: document.getElementById("collision-status"),
+    threatIndicator: document.getElementById("threat-indicator"),
+    enemyStatus: document.getElementById("enemy-status"),
+    enemyDetails: document.getElementById("enemy-details"),
+    hazardStatus: document.getElementById("hazard-status"),
+    protectionStatus: document.getElementById("protection-status"),
     selectedObject: document.getElementById("selected-object"),
     nearbyObject: document.getElementById("nearby-object"),
     interactionAvailability: document.getElementById("interaction-availability"),
@@ -257,6 +262,7 @@
       feedbackTimer: 0,
       debug: false
     },
+    threats: null,
     level: {
       number: 1,
       unlockedLevel: 1,
@@ -307,6 +313,59 @@
     levelFour: null,
     levelFive: null
   };
+
+  function createThreatState() {
+    return {
+      enemies: Array.from({ length: 3 }, (_, index) => ({
+        enabled: false,
+        kind: "ray",
+        label: "PASSIVE RAY",
+        hostile: false,
+        x: 0,
+        y: 0,
+        homeX: 0,
+        homeY: 0,
+        vx: 0,
+        vy: 0,
+        speed: 28,
+        detectionRange: 0,
+        patrolX: 70,
+        patrolY: 12,
+        radius: 14,
+        phase: index * 2.4,
+        alerted: false,
+        returning: false
+      })),
+      hazards: Array.from({ length: 3 }, (_, index) => ({
+        enabled: false,
+        kind: "barrier",
+        label: "MOVING BARRIER",
+        target: "hazardBarrier",
+        x: 0,
+        y: 0,
+        baseX: 0,
+        baseY: 0,
+        width: 66,
+        height: 18,
+        radius: 36,
+        travelX: 28,
+        period: 9,
+        warningLead: 2.4,
+        activeDuration: 1.6,
+        cycleTimer: 6.6,
+        activeRemaining: 0,
+        phase: index * 1.7,
+        warning: false
+      })),
+      elapsed: 0,
+      protectionTimer: 0,
+      impactFlash: 0,
+      notificationCooldown: 0,
+      hudTimer: 0
+    };
+  }
+
+  state.threats = createThreatState();
 
   function createLevelFourState() {
     return {
@@ -390,7 +449,11 @@
     stationTwo: "COMMUTATOR STATION 02",
     stationThree: "COMMUTATOR STATION 03",
     depthGate: "CRUSHING DEPTH GATE",
-    trenchBoundary: "TRENCH BOUNDARY"
+    trenchBoundary: "TRENCH BOUNDARY",
+    hazardBarrier: "MOVING BARRIER",
+    electricalHazard: "ELECTRICAL HAZARD",
+    pressureVent: "PRESSURE VENT",
+    enemy: "UNDERWATER CREATURE"
   };
   const levelOneTutorial = [
     {
@@ -577,6 +640,53 @@
   const playerHalfWidth = 9;
   const playerHalfHeight = 11;
   const playerCollisionBounds = { x: 0, y: 0, width: playerHalfWidth * 2, height: playerHalfHeight * 2 };
+  const threatCollisionBounds = { x: 0, y: 0, width: 0, height: 0 };
+  const threatLayouts = {
+    1: {
+      enemies: [
+        { kind: "ray", label: "PASSIVE RAY", x: 0.76, y: 0.26, speed: 20, detection: 0, patrolX: 0.09, patrolY: 0.035, radius: 17, hostile: false }
+      ],
+      hazards: []
+    },
+    2: {
+      enemies: [
+        { kind: "eel", label: "SCOUT EEL", x: 0.8, y: 0.32, speed: 32, detection: 128, patrolX: 0.12, patrolY: 0.04, radius: 13, hostile: true }
+      ],
+      hazards: [
+        { kind: "barrier", label: "GATE BARRIER", x: 0.72, y: 0.61, period: 10, warning: 2.6, duration: 1.5, travel: 0.035 }
+      ]
+    },
+    3: {
+      enemies: [
+        { kind: "eel", label: "ABYSSAL EEL", x: 0.18, y: 0.43, speed: 38, detection: 148, patrolX: 0.11, patrolY: 0.035, radius: 14, hostile: true }
+      ],
+      hazards: [
+        { kind: "electrical", label: "LIVE CABLE ARC", x: 0.22, y: 0.69, period: 11, warning: 2.8, duration: 1.6 }
+      ]
+    },
+    4: {
+      enemies: [
+        { kind: "drone", label: "SENTRY DRONE", x: 0.18, y: 0.3, speed: 34, detection: 138, patrolX: 0.1, patrolY: 0.045, radius: 15, hostile: true },
+        { kind: "eel", label: "VENT EEL", x: 0.82, y: 0.47, speed: 39, detection: 150, patrolX: 0.1, patrolY: 0.035, radius: 13, hostile: true }
+      ],
+      hazards: [
+        { kind: "barrier", label: "ROTOR GATE", x: 0.74, y: 0.59, period: 9, warning: 2.4, duration: 1.6, travel: 0.03 },
+        { kind: "electrical", label: "BUS ARC", x: 0.26, y: 0.69, period: 12, warning: 2.8, duration: 1.7 }
+      ]
+    },
+    5: {
+      enemies: [
+        { kind: "eel", label: "ABYSSAL HUNTER", x: 0.16, y: 0.34, speed: 42, detection: 176, patrolX: 0.1, patrolY: 0.04, radius: 14, hostile: true },
+        { kind: "drone", label: "WARDEN DRONE", x: 0.82, y: 0.3, speed: 37, detection: 164, patrolX: 0.09, patrolY: 0.045, radius: 16, hostile: true },
+        { kind: "ray", label: "DEEP RAY", x: 0.53, y: 0.7, speed: 27, detection: 136, patrolX: 0.14, patrolY: 0.035, radius: 17, hostile: true }
+      ],
+      hazards: [
+        { kind: "barrier", label: "MASTER GATE", x: 0.72, y: 0.52, period: 9, warning: 2.6, duration: 1.7, travel: 0.035 },
+        { kind: "electrical", label: "MASTER BUS ARC", x: 0.23, y: 0.68, period: 12, warning: 3, duration: 1.8 },
+        { kind: "vent", label: "PRESSURE VENT", x: 0.82, y: 0.42, period: 10, warning: 2.8, duration: 1.5 }
+      ]
+    }
+  };
   const connectorPoints = [[-89, -68], [89, -68], [-132, 1], [132, 1]];
   const brushPositions = [
     { angle: -Math.PI / 2, label: "12 O'CLOCK" },
@@ -943,6 +1053,106 @@
     }
   }
 
+  function configureThreatSystem(resetTimers = false) {
+    if (resetTimers) {
+      state.threats.elapsed = 0;
+      state.threats.protectionTimer = 0;
+      state.threats.impactFlash = 0;
+      state.threats.notificationCooldown = 0;
+      state.threats.hudTimer = 0;
+    }
+    const layout = threatLayouts[state.level.number] || threatLayouts[1];
+    const areaSpan = Math.max(1, state.depth.areaBottom - state.depth.areaTop);
+    const crushingBoundary = state.depth.areaTop + areaSpan * crushingDepthLimit;
+    const enemies = state.threats.enemies;
+    const hazards = state.threats.hazards;
+
+    for (let index = 0; index < enemies.length; index += 1) {
+      const enemy = enemies[index];
+      const definition = layout.enemies[index];
+      const wasEnabled = enemy.enabled;
+      const previousKind = enemy.kind;
+      enemy.enabled = Boolean(definition);
+      if (!definition) {
+        enemy.alerted = false;
+        enemy.returning = false;
+        continue;
+      }
+
+      enemy.kind = definition.kind;
+      enemy.label = definition.label;
+      enemy.hostile = definition.hostile;
+      enemy.speed = definition.speed;
+      enemy.detectionRange = definition.detection;
+      enemy.radius = definition.radius;
+      enemy.homeX = Math.max(
+        state.bounds.left + enemy.radius,
+        Math.min(state.bounds.right - enemy.radius, state.width * definition.x)
+      );
+      enemy.homeY = Math.max(
+        state.depth.areaTop + enemy.radius,
+        Math.min(crushingBoundary - enemy.radius - 6, state.depth.areaTop + areaSpan * definition.y)
+      );
+      enemy.patrolX = Math.min(state.width * definition.patrolX, 190);
+      enemy.patrolY = Math.min(areaSpan * definition.patrolY, 38);
+      if (resetTimers || !wasEnabled || previousKind !== enemy.kind) {
+        enemy.x = enemy.homeX;
+        enemy.y = enemy.homeY;
+        enemy.vx = 0;
+        enemy.vy = 0;
+        enemy.phase = index * 2.4;
+        enemy.alerted = false;
+        enemy.returning = false;
+      } else {
+        enemy.x = Math.max(state.bounds.left + enemy.radius,
+          Math.min(state.bounds.right - enemy.radius, enemy.x));
+        enemy.y = Math.max(state.depth.areaTop + enemy.radius,
+          Math.min(crushingBoundary - enemy.radius - 6, enemy.y));
+      }
+    }
+
+    for (let index = 0; index < hazards.length; index += 1) {
+      const hazard = hazards[index];
+      const definition = layout.hazards[index];
+      const wasEnabled = hazard.enabled;
+      const previousKind = hazard.kind;
+      hazard.enabled = Boolean(definition);
+      if (!definition) {
+        hazard.warning = false;
+        hazard.activeRemaining = 0;
+        continue;
+      }
+
+      hazard.kind = definition.kind;
+      hazard.label = definition.label;
+      hazard.target = definition.kind === "barrier" ? "hazardBarrier"
+        : definition.kind === "vent" ? "pressureVent" : "electricalHazard";
+      hazard.baseX = Math.max(state.bounds.left + 40,
+        Math.min(state.bounds.right - 40, state.width * definition.x));
+      hazard.baseY = Math.max(state.depth.areaTop + 28,
+        Math.min(crushingBoundary - 18, state.depth.areaTop + areaSpan * definition.y));
+      hazard.width = 76 * state.machine.scale;
+      hazard.height = 14 * state.machine.scale;
+      hazard.radius = 38 * state.machine.scale;
+      hazard.travelX = Math.min(
+        (definition.travel || 0) * state.width,
+        Math.max(0, hazard.baseX - state.bounds.left - hazard.width / 2),
+        Math.max(0, state.bounds.right - hazard.baseX - hazard.width / 2)
+      );
+      hazard.period = definition.period;
+      hazard.warningLead = definition.warning;
+      hazard.activeDuration = definition.duration;
+      if (resetTimers || !wasEnabled || previousKind !== hazard.kind) {
+        hazard.cycleTimer = Math.max(1, hazard.period - hazard.warningLead);
+        hazard.activeRemaining = 0;
+        hazard.warning = false;
+        hazard.phase = index * 1.7;
+      }
+      hazard.x = hazard.baseX;
+      hazard.y = hazard.baseY;
+    }
+  }
+
   function findSolidCollisionAt(x, y) {
     const bounds = playerCollisionBounds;
     bounds.x = x - playerHalfWidth;
@@ -950,7 +1160,266 @@
     for (const obstacle of state.collision.obstacles) {
       if (rectanglesOverlap(bounds, obstacle)) return obstacle;
     }
+    for (const hazard of state.threats.hazards) {
+      if (hazard.enabled && hazard.kind === "barrier" && hazard.activeRemaining > 0) {
+        const hazardBounds = threatCollisionBounds;
+        hazardBounds.x = hazard.x - hazard.width / 2;
+        hazardBounds.y = hazard.y - hazard.height / 2;
+        hazardBounds.width = hazard.width;
+        hazardBounds.height = hazard.height;
+        if (rectanglesOverlap(bounds, hazardBounds)) return hazard;
+      }
+    }
     return null;
+  }
+
+  function updateThreatHud() {
+    let nearestEnemy = null;
+    let nearestDistance = Infinity;
+    let detectedEnemy = null;
+    let detectedDistance = Infinity;
+    for (const enemy of state.threats.enemies) {
+      if (!enemy.enabled) continue;
+      const dx = state.player.x - enemy.x;
+      const dy = state.player.y - enemy.y;
+      const distance = dx * dx + dy * dy;
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestEnemy = enemy;
+      }
+      if (enemy.alerted && distance < detectedDistance) {
+        detectedEnemy = enemy;
+        detectedDistance = distance;
+      }
+    }
+
+    const enemyLabel = detectedEnemy ? "ENEMY DETECTED"
+      : nearestEnemy && nearestDistance < 220 * 220 ? "WILDLIFE IN RANGE"
+        : "NO ENEMY SIGNAL";
+    const enemyDetails = detectedEnemy
+      ? `${detectedEnemy.label} · ALERT`
+      : nearestEnemy && nearestDistance < 220 * 220
+        ? `${nearestEnemy.label} · ${nearestEnemy.hostile ? "PATROL" : "PASSIVE"}`
+        : "PATROL AREA CLEAR";
+    ui.enemyStatus.textContent = enemyLabel;
+    ui.enemyDetails.textContent = enemyDetails;
+    ui.enemyStatus.className = detectedEnemy ? "danger" : nearestEnemy &&
+      nearestDistance < 220 * 220 ? "warning" : "safe";
+
+    let hazardText = "SAFE AREA";
+    let hazardSeverity = "safe";
+    for (const hazard of state.threats.hazards) {
+      if (!hazard.enabled) continue;
+      if (hazard.activeRemaining > 0) {
+        hazardText = hazard.kind === "electrical" ? "ELECTRICAL DANGER"
+          : hazard.kind === "vent" ? "PRESSURE BURST ACTIVE"
+            : "MOVING BARRIER ACTIVE";
+        hazardSeverity = "danger";
+        break;
+      }
+      if (hazard.warning) {
+        hazardText = hazard.kind === "electrical" ? "ELECTRICAL DANGER · APPROACHING"
+          : hazard.kind === "vent" ? "PRESSURE WARNING"
+            : "HAZARD APPROACHING";
+        hazardSeverity = "warning";
+      }
+    }
+    if (hazardSeverity === "safe") {
+      if ((state.level.number === 3 && state.levelThree.hazardWarning) ||
+        (state.level.number === 4 && state.levelFour.hazardWarning) ||
+        (state.level.number === 5 && state.levelFive.hazardWarning)) {
+        hazardText = "PRESSURE WARNING";
+        hazardSeverity = "warning";
+      } else if ((state.level.number === 3 && state.levelThree.hazardPulse > 0) ||
+        (state.level.number === 4 && state.levelFour.hazardPulse > 0) ||
+        (state.level.number === 5 && state.levelFive.hazardPulse > 0)) {
+        hazardText = "PRESSURE BURST ACTIVE";
+        hazardSeverity = "danger";
+      }
+    }
+    ui.hazardStatus.textContent = hazardText;
+    ui.hazardStatus.className = hazardSeverity;
+    ui.threatIndicator.classList.toggle("danger", hazardSeverity === "danger" || Boolean(detectedEnemy));
+    ui.threatIndicator.classList.toggle("warning", hazardSeverity === "warning" ||
+      (!detectedEnemy && Boolean(nearestEnemy && nearestDistance < 220 * 220)));
+    ui.protectionStatus.textContent = state.threats.protectionTimer > 0
+      ? `PROTECTED · ${state.threats.protectionTimer.toFixed(1)} S` : "SAFE";
+    ui.protectionStatus.className = state.threats.protectionTimer > 0 ? "warning" : "safe";
+  }
+
+  function registerThreatImpact(sourceTarget, sourceLabel, electrical) {
+    const threats = state.threats;
+    if (threats.protectionTimer > 0 || state.phase !== "playing") return;
+    let batteryLost = false;
+    let batteryIndex = getBatteryPercent(0) >= getBatteryPercent(1) ? 0 : 1;
+    if (!isBatteryAvailable(batteryIndex) && isBatteryAvailable(1 - batteryIndex)) {
+      batteryIndex = 1 - batteryIndex;
+    }
+    if (state.batteryEnergy[batteryIndex] > 0) {
+      const energyLoss = Math.min(
+        state.batteryEnergy[batteryIndex],
+        state.batteryCapacity[batteryIndex] * 0.035
+      );
+      state.batteryEnergy[batteryIndex] = Math.max(0, state.batteryEnergy[batteryIndex] - energyLoss);
+      state.batteryStats.energySpent += energyLoss;
+      batteryLost = energyLoss > 0;
+      if (state.batteryEnergy[batteryIndex] <= 0) state.batteries[batteryIndex] = false;
+    }
+    threats.protectionTimer = 2.2;
+    threats.impactFlash = 0.35;
+    state.collision.feedbackTarget = sourceTarget;
+    state.collision.feedbackTimer = 0.55;
+
+    if (electrical && state.current) {
+      state.current = false;
+      syncElectricalSystem(0);
+      notify(`ELECTRICAL DANGER · CURRENT TRIPPED · RE-ENGAGE AT ${isRelayLevel() ? "ACTIVE RELAY" : "COMMUTATOR"}`);
+    } else {
+      notify(`${sourceLabel} IMPACT · ${batteryLost ? "BATTERY −3.5%" : "RESERVE EMPTY"} · SAFETY SHIELD 2.2 S`);
+    }
+    updateBatteryWarnings();
+    updateHud();
+  }
+
+  function threatEnemyBlocked(enemy, x, y) {
+    const bounds = threatCollisionBounds;
+    bounds.x = x - enemy.radius;
+    bounds.y = y - enemy.radius;
+    bounds.width = enemy.radius * 2;
+    bounds.height = enemy.radius * 2;
+    for (const obstacle of state.collision.obstacles) {
+      if (rectanglesOverlap(bounds, obstacle)) return true;
+    }
+    for (const hazard of state.threats.hazards) {
+      if (hazard.enabled && hazard.kind === "barrier" && hazard.activeRemaining > 0) {
+        const hazardBounds = threatCollisionBounds;
+        hazardBounds.x = hazard.x - hazard.width / 2;
+        hazardBounds.y = hazard.y - hazard.height / 2;
+        hazardBounds.width = hazard.width;
+        hazardBounds.height = hazard.height;
+        if (rectanglesOverlap(bounds, hazardBounds)) return true;
+      }
+    }
+    return false;
+  }
+
+  function updateThreatSystem(delta) {
+    if (state.phase !== "playing") return;
+    const threats = state.threats;
+    threats.elapsed += delta;
+    threats.protectionTimer = Math.max(0, threats.protectionTimer - delta);
+    threats.impactFlash = Math.max(0, threats.impactFlash - delta);
+    threats.notificationCooldown = Math.max(0, threats.notificationCooldown - delta);
+    const areaSpan = Math.max(1, state.depth.areaBottom - state.depth.areaTop);
+
+    for (const hazard of threats.hazards) {
+      if (!hazard.enabled) continue;
+      if (hazard.kind === "barrier") {
+        hazard.x = hazard.baseX + Math.sin(threats.elapsed * 0.8 + hazard.phase) * hazard.travelX;
+      }
+      hazard.y = hazard.baseY;
+      if (hazard.activeRemaining > 0) {
+        hazard.activeRemaining = Math.max(0, hazard.activeRemaining - delta);
+      } else {
+        hazard.cycleTimer -= delta;
+        if (hazard.cycleTimer <= hazard.warningLead && !hazard.warning) {
+          hazard.warning = true;
+          if (threats.notificationCooldown <= 0) {
+            notify(hazard.kind === "electrical" ? "ELECTRICAL DANGER · MOVE CLEAR OF THE ARC"
+              : hazard.kind === "vent" ? "PRESSURE WARNING · VENT BURST APPROACHING"
+                : "HAZARD APPROACHING · MOVING BARRIER");
+            threats.notificationCooldown = 2.2;
+          }
+        }
+        if (hazard.cycleTimer <= 0) {
+          hazard.activeRemaining = hazard.activeDuration;
+          hazard.cycleTimer = hazard.period;
+          hazard.warning = false;
+        }
+      }
+
+      if (hazard.activeRemaining > 0 && hazard.kind !== "barrier" &&
+        threats.protectionTimer <= 0 &&
+        circlesOverlap(state.player.x, state.player.y, 9, hazard.x, hazard.y, hazard.radius)) {
+        registerThreatImpact(hazard.target, hazard.label, hazard.kind === "electrical");
+      }
+    }
+
+    for (const enemy of threats.enemies) {
+      if (!enemy.enabled) continue;
+      const dx = state.player.x - enemy.x;
+      const dy = state.player.y - enemy.y;
+      const distanceSquared = dx * dx + dy * dy;
+      const detectionRange = enemy.detectionRange * (enemy.alerted ? 1.18 : 1);
+      const wasAlerted = enemy.alerted;
+      enemy.alerted = enemy.hostile && distanceSquared <= detectionRange * detectionRange;
+      const homeDx = enemy.homeX - enemy.x;
+      const homeDy = enemy.homeY - enemy.y;
+      enemy.returning = !enemy.alerted &&
+        homeDx * homeDx + homeDy * homeDy > Math.max(42, enemy.patrolX * 0.45) ** 2;
+      if (!wasAlerted && enemy.alerted && threats.notificationCooldown <= 0) {
+        notify("ENEMY DETECTED · PATROL CREATURE TRACKING");
+        threats.notificationCooldown = 2.2;
+      }
+
+      let targetX;
+      let targetY;
+      if (enemy.alerted) {
+        targetX = state.player.x;
+        targetY = state.player.y;
+      } else if (enemy.returning) {
+        targetX = enemy.homeX;
+        targetY = enemy.homeY;
+      } else {
+        targetX = enemy.homeX + Math.sin(threats.elapsed * 0.55 + enemy.phase) * enemy.patrolX;
+        targetY = enemy.homeY + Math.sin(threats.elapsed * 0.9 + enemy.phase) * enemy.patrolY;
+      }
+      const goalX = targetX - enemy.x;
+      const goalY = targetY - enemy.y;
+      const goalLength = Math.hypot(goalX, goalY);
+      const desiredVx = goalLength > 1 ? goalX / goalLength * enemy.speed : 0;
+      const desiredVy = goalLength > 1 ? goalY / goalLength * enemy.speed : 0;
+      const response = Math.min(1, delta * 2.8);
+      enemy.vx += (desiredVx - enemy.vx) * response;
+      enemy.vy += (desiredVy - enemy.vy) * response;
+
+      const minX = state.bounds.left + enemy.radius;
+      const maxX = state.bounds.right - enemy.radius;
+      const maxY = Math.min(state.bounds.bottom - enemy.radius,
+        state.depth.areaTop + areaSpan * crushingDepthLimit - enemy.radius - 6);
+      const nextX = Math.max(minX, Math.min(maxX, enemy.x + enemy.vx * delta));
+      const nextY = Math.max(state.depth.areaTop + enemy.radius,
+        Math.min(maxY, enemy.y + enemy.vy * delta));
+      if (threatEnemyBlocked(enemy, nextX, nextY)) {
+        enemy.vx = -enemy.vx * 0.65;
+        enemy.vy = Math.sign(enemy.homeY - enemy.y) * enemy.speed * 0.45;
+        const detourX = Math.max(minX, Math.min(maxX, enemy.x + enemy.vx * delta));
+        const detourY = Math.max(state.depth.areaTop + enemy.radius,
+          Math.min(maxY, enemy.y + enemy.vy * delta));
+        if (!threatEnemyBlocked(enemy, detourX, detourY)) {
+          enemy.x = detourX;
+          enemy.y = detourY;
+        } else {
+          enemy.vx = 0;
+          enemy.vy = 0;
+          enemy.returning = true;
+        }
+      } else {
+        enemy.x = nextX;
+        enemy.y = nextY;
+      }
+
+      if (enemy.hostile && threats.protectionTimer <= 0 &&
+        circlesOverlap(state.player.x, state.player.y, 10, enemy.x, enemy.y, enemy.radius)) {
+        registerThreatImpact("enemy", enemy.label, false);
+      }
+    }
+
+    threats.hudTimer += delta;
+    if (threats.hudTimer >= 0.1) {
+      threats.hudTimer %= 0.1;
+      updateThreatHud();
+    }
   }
 
   function movePlayerAxis(axis, distance) {
@@ -980,6 +1449,9 @@
         player.dashTimer = 0;
         state.collision.feedbackTarget = collision.target;
         state.collision.feedbackTimer = 0.32;
+        if (collision.kind === "barrier") {
+          registerThreatImpact(collision.target, collision.label, false);
+        }
         break;
       }
       player[axis] = candidate;
@@ -996,6 +1468,14 @@
           break;
         }
       }
+      if (!obstacle) {
+        for (const hazard of state.threats.hazards) {
+          if (hazard.target === collision.feedbackTarget) {
+            obstacle = hazard;
+            break;
+          }
+        }
+      }
       context.save();
       context.globalAlpha = Math.min(1, collision.feedbackTimer * 4);
       context.strokeStyle = "#eb756f";
@@ -1003,7 +1483,13 @@
       context.shadowBlur = 10;
       context.shadowColor = "#eb756f";
       if (obstacle) {
-        context.strokeRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+          const isThreatBarrier = obstacle.kind === "barrier";
+          context.strokeRect(
+            isThreatBarrier ? obstacle.x - obstacle.width / 2 : obstacle.x,
+            isThreatBarrier ? obstacle.y - obstacle.height / 2 : obstacle.y,
+            obstacle.width,
+            obstacle.height
+          );
       } else if (collision.feedbackTarget === "depthGate") {
         const gateY = state.depth.areaTop +
           (state.depth.areaBottom - state.depth.areaTop) * crushingDepthLimit;
@@ -1018,6 +1504,13 @@
           state.bounds.right - state.bounds.left,
           state.bounds.bottom - state.bounds.top
         );
+      } else if (collision.feedbackTarget === "enemy") {
+        for (const enemy of state.threats.enemies) {
+          if (!enemy.enabled || !enemy.hostile) continue;
+          context.beginPath();
+          context.arc(enemy.x, enemy.y, enemy.radius + 5, 0, Math.PI * 2);
+          context.stroke();
+        }
       }
       context.restore();
     }
@@ -1095,6 +1588,7 @@
     createDepthGradient();
     layoutLevelTwoStations();
     rebuildCollisionWorld();
+    configureThreatSystem();
     if (!state.player.initialized) {
       state.player.x = getPlayerSpawnX();
       state.player.y = getPlayerSpawnY();
@@ -1640,6 +2134,148 @@
     context.restore();
   }
 
+  function drawThreatEnvironment(time) {
+    for (const hazard of state.threats.hazards) {
+      if (!hazard.enabled) continue;
+      const active = hazard.activeRemaining > 0;
+      const warning = hazard.warning;
+      const pulse = warning || active ? 0.72 + Math.sin(time * 8) * 0.12 : 0.26;
+      context.save();
+      context.globalAlpha = pulse;
+      context.shadowBlur = active ? 12 : warning ? 7 : 0;
+      context.shadowColor = hazard.kind === "electrical" ? "#73e8f4" : "#f1a974";
+      if (hazard.kind === "barrier") {
+        context.fillStyle = active ? "#b95859" : warning ? "#b28a5c" : "#263b47";
+        context.strokeStyle = active ? "#ff8e86" : warning ? "#ffd08c" : "#738c91";
+        context.lineWidth = active ? 2 : 1;
+        context.fillRect(hazard.x - hazard.width / 2, hazard.y - hazard.height / 2,
+          hazard.width, hazard.height);
+        context.strokeRect(hazard.x - hazard.width / 2, hazard.y - hazard.height / 2,
+          hazard.width, hazard.height);
+        context.strokeStyle = active ? "#ffc1b4" : "#9cb6b4";
+        context.beginPath();
+        context.moveTo(hazard.x - hazard.width * 0.35, hazard.y);
+        context.lineTo(hazard.x + hazard.width * 0.35, hazard.y);
+        context.stroke();
+      } else {
+        context.strokeStyle = hazard.kind === "electrical"
+          ? active ? "#88f4f3" : warning ? "#f5c27e" : "#75c8ce88"
+          : active ? "#ff9d8e" : warning ? "#ffd08c" : "#d38d7a88";
+        context.lineWidth = active ? 2.2 : 1.2;
+        context.setLineDash(active ? [] : [4, 5]);
+        context.beginPath();
+        context.arc(hazard.x, hazard.y, hazard.radius, 0, Math.PI * 2);
+        context.stroke();
+        context.setLineDash([]);
+        if (hazard.kind === "electrical" && (warning || active)) {
+          for (let arc = 0; arc < 3; arc += 1) {
+            const angle = time * 4 + hazard.phase + arc * Math.PI * 2 / 3;
+            const startX = hazard.x + Math.cos(angle) * hazard.radius * 0.62;
+            const startY = hazard.y + Math.sin(angle) * hazard.radius * 0.62;
+            context.beginPath();
+            context.moveTo(startX, startY);
+            context.lineTo(
+              startX + Math.cos(angle + 0.6) * 8,
+              startY + Math.sin(angle + 0.6) * 8
+            );
+            context.lineTo(
+              hazard.x + Math.cos(angle + 0.25) * hazard.radius,
+              hazard.y + Math.sin(angle + 0.25) * hazard.radius
+            );
+            context.stroke();
+          }
+        } else if (hazard.kind === "vent" && (warning || active)) {
+          context.beginPath();
+          context.arc(hazard.x, hazard.y, hazard.radius * 0.56, -Math.PI * 0.8, -Math.PI * 0.2);
+          context.stroke();
+          context.beginPath();
+          context.arc(hazard.x, hazard.y, hazard.radius * 0.38, -Math.PI * 0.75, -Math.PI * 0.25);
+          context.stroke();
+        }
+      }
+      context.restore();
+    }
+
+    for (const enemy of state.threats.enemies) {
+      if (!enemy.enabled) continue;
+      const facing = enemy.vx < -1 ? -1 : 1;
+      const swim = Math.sin(time * (enemy.kind === "ray" ? 2.1 : 5.2) + enemy.phase);
+      const tint = enemy.kind === "ray" ? "#7ac7c7"
+        : enemy.kind === "drone" ? "#d29e83" : "#71c6b6";
+      context.save();
+      context.translate(enemy.x, enemy.y + swim * 1.6);
+      context.scale(facing, 1);
+      if (enemy.alerted) {
+        context.globalAlpha = 0.58 + Math.sin(time * 5) * 0.12;
+        context.strokeStyle = "#ef8b79";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.arc(0, 0, enemy.radius + 8, 0, Math.PI * 2);
+        context.stroke();
+        context.globalAlpha = 1;
+      }
+      context.fillStyle = "#0a1921";
+      context.strokeStyle = tint;
+      context.lineWidth = 1.2;
+      if (enemy.kind === "ray") {
+        context.beginPath();
+        context.ellipse(0, 0, 17, 7, 0, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.beginPath();
+        context.moveTo(-5, 0);
+        context.quadraticCurveTo(-15, -13 - swim * 2, -24, -4);
+        context.quadraticCurveTo(-16, 0, -5, 3);
+        context.moveTo(-5, 0);
+        context.quadraticCurveTo(-15, 13 + swim * 2, -24, 4);
+        context.quadraticCurveTo(-16, 0, -5, -3);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(16, 0);
+        context.lineTo(24, 2 + swim * 2);
+        context.lineTo(19, 0);
+        context.stroke();
+      } else if (enemy.kind === "drone") {
+        context.beginPath();
+        context.roundRect(-12, -9, 24, 18, 5);
+        context.fill();
+        context.stroke();
+        context.beginPath();
+        context.moveTo(-8, -10);
+        context.lineTo(-14, -15 - swim);
+        context.moveTo(8, -10);
+        context.lineTo(14, -15 + swim);
+        context.moveTo(-8, 10);
+        context.lineTo(-13, 14);
+        context.moveTo(8, 10);
+        context.lineTo(13, 14);
+        context.stroke();
+      } else {
+        context.beginPath();
+        context.ellipse(-1, 0, 19, 6, 0, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.beginPath();
+        context.moveTo(15, 0);
+        context.lineTo(24, -6 - swim * 2);
+        context.lineTo(21, 0);
+        context.lineTo(24, 6 + swim * 2);
+        context.closePath();
+        context.fill();
+        context.stroke();
+        context.beginPath();
+        context.moveTo(-2, -5);
+        context.lineTo(2, -9 - swim);
+        context.stroke();
+      }
+      context.fillStyle = enemy.alerted ? "#ff9b82" : "#e6d5aa";
+      context.beginPath();
+      context.arc(8, -2, 1.7, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+  }
+
   function drawTrenchRidge(time) {
     const { width, height } = state;
     const horizon = height * 0.76;
@@ -1761,6 +2397,25 @@
       context.beginPath();
       context.ellipse(0, 3, 24, 8, 0, 0, Math.PI * 2);
       context.stroke();
+    }
+    if (state.threats.protectionTimer > 0) {
+      const shieldPulse = 1 + Math.sin(time * 10) * 1.5;
+      context.strokeStyle = `rgba(98, 229, 226, ${0.42 + Math.sin(time * 7) * 0.12})`;
+      context.lineWidth = 1.5;
+      context.shadowBlur = 9;
+      context.shadowColor = "#62e5e2";
+      context.beginPath();
+      context.ellipse(0, 2, 18 + shieldPulse, 21 + shieldPulse, 0, 0, Math.PI * 2);
+      context.stroke();
+      context.shadowBlur = 0;
+    }
+    if (state.threats.impactFlash > 0) {
+      context.globalAlpha = state.threats.impactFlash / 0.35;
+      context.fillStyle = "#ef8b79";
+      context.beginPath();
+      context.arc(0, -11, 8, 0, Math.PI * 2);
+      context.fill();
+      context.globalAlpha = 1;
     }
     context.fillStyle = "#020a10a8";
     context.beginPath();
@@ -2500,6 +3155,7 @@
     if (state.phase === "playing") drawParticles(delta);
     else drawParticles(Math.min(delta, 0.016));
     drawMovementBubbles();
+    drawThreatEnvironment(time);
     drawPlayer();
     drawCollisionFeedback();
   }
@@ -2644,6 +3300,9 @@
     if (state.depth.blocked) {
       status = "DEPTH GATE BLOCKED";
       severity = "blocked";
+    } else if (state.threats.protectionTimer > 0) {
+      status = "IMPACT · TEMPORARY PROTECTION";
+      severity = "warning";
     } else if (state.collision.feedbackTimer > 0) {
       status = `BLOCKED · ${targetNames[state.collision.feedbackTarget] || "MACHINERY"}`;
       severity = "blocked";
@@ -3945,6 +4604,7 @@
     updateInteractionHud();
     updatePositionReadout();
     updateBrushControls();
+    updateThreatHud();
     updateLevelHud();
   }
 
@@ -5081,6 +5741,7 @@
       tutorialTimer: 0
     };
     rebuildCollisionWorld();
+    configureThreatSystem(true);
     state.electrical.flowOffset = 0;
     state.rotorAngle = 0;
     state.rotorRpm = 0;
@@ -5185,6 +5846,7 @@
     updatePlayer(delta);
     if (state.phase === "playing") {
       updateDepthSystem(delta);
+      updateThreatSystem(delta);
       updateBrushMotion(delta);
       const previousSupply = state.electrical.supplyAvailable;
       const previousCurrent = state.electrical.flowing;
