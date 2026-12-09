@@ -80,6 +80,13 @@
     ],
     powerSource: document.getElementById("active-power-source"),
     powerSourceControl: document.getElementById("power-source-control"),
+    powerAllocation: document.getElementById("power-allocation-value"),
+    powerAllocationControl: document.getElementById("power-allocation-control"),
+    strategyCapacity: document.getElementById("strategy-capacity"),
+    strategyCircuit: document.getElementById("strategy-circuit"),
+    strategySecondary: document.getElementById("strategy-secondary"),
+    strategyHazardsAverted: document.getElementById("strategy-hazards-averted"),
+    strategyScore: document.getElementById("strategy-score"),
     powerAvailability: document.getElementById("total-power-availability"),
     batteryBalance: document.getElementById("battery-balance-status"),
     powerConsumptionRate: document.getElementById("power-consumption-rate"),
@@ -192,7 +199,24 @@
       energySpent: 0,
       usefulEnergy: 0,
       efficiency: 100,
-      mode: "IDLE · NO DRAW"
+      mode: "IDLE · NO DRAW",
+      powerDemand: 0,
+      allocatedPower: 60,
+      powerShortage: false
+    },
+    strategy: {
+      allocationIndex: 0,
+      score: 0,
+      finalScore: 0,
+      finalized: false,
+      objectivesCompleted: 0,
+      hazardAvoidances: 0,
+      pressureAvoidances: 0,
+      powerManaged: false,
+      secondaryCompleted: false,
+      connectedStations: [false, false, false],
+      firstCircuitRestored: false,
+      circuitStableSeconds: 0
     },
     highDrainWarning: false,
     rapidDrainWarning: false,
@@ -354,6 +378,7 @@
         activeDuration: 1.6,
         cycleTimer: 6.6,
         activeRemaining: 0,
+        hitDuringActivation: false,
         phase: index * 1.7,
         warning: false
       })),
@@ -506,7 +531,7 @@
     },
     {
       title: "MANAGE YOUR ENERGY",
-      copy: "Higher rotor speeds use more energy. Charging is available during a dive: use C for the lower battery, or its CHARGE control.",
+      copy: "Use G to shift power between rotor drive and reserve. Higher rotor speeds use more energy; recharge with C or a battery control.",
       requirement: "Keep both batteries available; charging is optional.",
       target: "batteries"
     },
@@ -544,7 +569,7 @@
     },
     {
       title: "MANAGE BOTH POWER CELLS",
-      copy: "Use X to cycle battery priority, or start a recharge while beside either relay. Charging pauses when you leave a station.",
+      copy: "Use G to allocate drive versus reserve, X to prioritize a battery, or recharge at either relay. Charging pauses when you leave.",
       requirement: "Change power priority or start a local recharge.",
       target: "stationTwo"
     },
@@ -586,7 +611,7 @@
     { title: "ALIGN STATION 01 CONTACTS", copy: "Align Brush 01 at 12 o'clock and Brush 02 at 6. Select a contact and turn it with Q or E.", requirement: "Align Station 01 brushes at 12 and 6.", target: "brushOne" },
     { title: "ESTABLISH THE FIRST CONNECTION", copy: "When both contacts settle, engage current with Space. A live relay remains connected when you move to the next station.", requirement: "Restore current at Station 01.", target: "commutator" },
     { title: "REACH COMMUTATOR STATION 02", copy: "Move to the illuminated relay to the right of the main machine. Press E at its panel to transfer brush control.", requirement: "Activate the second station panel.", target: "stationTwo" },
-    { title: "MANAGE BOTH POWER CELLS", copy: "Higher rotor speeds draw more energy. Use X to balance supply and recharge at either station before reserves become critical.", requirement: "Change power priority or start a local recharge.", target: "stationTwo" },
+    { title: "MANAGE BOTH POWER CELLS", copy: "Use G to shift drive/reserve allocation and X to balance supply. Recharge at either station before reserves become critical.", requirement: "Change power priority or start a local recharge.", target: "stationTwo" },
     { title: "CROSS THE CRITICAL PRESSURE REGION", copy: "Enter the red critical band, then retreat to safe depth. Watch for the pressure-pulse countdown and move clear when it warns.", requirement: "Visit critical pressure and return to SAFE DEPTH.", target: null },
     { title: "RESTORE THE SECOND CONNECTION", copy: "Station 02 requires Brush 01 at 3 o'clock and Brush 02 at 9. Align both contacts and engage current.", requirement: "Align and energize Station 02.", target: "stationTwo" },
     { title: "ACTIVATE THE MAIN ROTOR", copy: "Keep both relays connected and both batteries available. Raise the rotor above 105 RPM while current flows.", requirement: "Run the rotor above 105 RPM.", target: "rotor" },
@@ -600,7 +625,7 @@
     { title: "ESTABLISH CONNECTION 01", copy: "Restore current at Station 01. Its rotor will accelerate smoothly and coast down if the connection is lost.", requirement: "Energize Station 01.", target: "commutator" },
     { title: "START ROTOR 01", copy: "Raise the first rotor above 80 RPM while keeping its commutator connection stable.", requirement: "Run Rotor 01 above 80 RPM.", target: "rotor" },
     { title: "REACH AND ENERGIZE ROTOR 02", copy: "Travel to the right-hand rotor chamber, align Brush 01 at 3 o'clock and Brush 02 at 9, then restore current at Station 02.", requirement: "Align and energize Station 02.", target: "stationTwo" },
-    { title: "MANAGE BOTH BATTERIES", copy: "Cycle power priority, switch a battery, or recharge at either relay. Overdrive will draw heavily from both cells.", requirement: "Make a battery-management choice.", target: "stationTwo" },
+    { title: "MANAGE BOTH BATTERIES", copy: "Use G to allocate drive power, X to shift battery priority, or recharge at a relay. Overdrive draws heavily from both cells.", requirement: "Make a battery-management choice.", target: "stationTwo" },
     { title: "SYNCHRONIZE THE ROTORS", copy: "Restore Station 02 current and match both powered rotors above 110 RPM. Their directions are opposite; their speeds must stay within 12 RPM.", requirement: "Keep both rotors within 12 RPM.", target: "rotor" },
     { title: "ENGAGE ROTOR OVERDRIVE", copy: "With both stations powered and the rotors synchronized, engage the timed overdrive from the facility control.", requirement: "Activate overdrive with both cells online.", target: "rotor" },
     { title: "MONITOR SPEED AND STABILITY", copy: "Hold both rotors in the high-speed band for four seconds. The amber warning begins near the safe operating limit; overdrive shuts down if power or pressure becomes unsafe.", requirement: "Maintain stable overdrive for four seconds.", target: "rotor" },
@@ -613,7 +638,7 @@
     { title: "LOCATE THE MASTER CONTROL", copy: "Approach the central assembly. Its master commutator will remain locked until the supporting network is restored.", requirement: "Reach the central control area.", target: "commutator" },
     { title: "ALIGN STATION 01", copy: "Station 01 needs Brush 01 at 12 o'clock and Brush 02 at 6. Align both contacts before restoring current.", requirement: "Set Station 01 contacts to 12 and 6.", target: "brushOne" },
     { title: "RESTORE INITIAL POWER", copy: "Engage current at Station 01 to power the master shaft and unlock the first relay.", requirement: "Energize Station 01.", target: "commutator" },
-    { title: "MANAGE THE POWER RESERVES", copy: "Switch source priority, bring both cells online, or recharge locally. Preserve enough reserve for the final overdrive.", requirement: "Make a battery-management choice.", target: "batteryOne" },
+    { title: "MANAGE THE POWER RESERVES", copy: "Use G to allocate rotor drive versus reserve, X to switch source priority, or recharge locally. Preserve enough for the final overdrive.", requirement: "Make a battery-management choice.", target: "batteryOne" },
     { title: "CROSS THE PRESSURE RIDGE", copy: "Visit the amber pressure band and return to safe depth. Station 02 opens after this pressure check.", requirement: "Visit warning depth and return safely.", target: null },
     { title: "ALIGN STATION 02", copy: "Transfer controls to the east relay. Its contacts must face 3 and 9 o'clock.", requirement: "Set Station 02 contacts to 3 and 9.", target: "stationTwo" },
     { title: "RESTORE THE EAST RELAY", copy: "Reconnect current at Station 02. The first station remains latched while you travel.", requirement: "Energize Station 02.", target: "stationTwo" },
@@ -636,6 +661,11 @@
     "commutator", "stationTwo", "stationThree", "rotorTwo", "rotorThree",
     "batteryOne", "batteryTwo",
     "brushOne", "brushTwo", "rotor", "gearOne", "gearTwo"
+  ];
+  const powerAllocationProfiles = [
+    { label: "BALANCED", drive: 60, reserve: 40, drainMultiplier: 1 },
+    { label: "ROTOR PRIORITY", drive: 80, reserve: 20, drainMultiplier: 1.08 },
+    { label: "CONSERVE", drive: 40, reserve: 60, drainMultiplier: 0.78 }
   ];
   const playerHalfWidth = 9;
   const playerHalfHeight = 11;
@@ -1145,6 +1175,7 @@
       if (resetTimers || !wasEnabled || previousKind !== hazard.kind) {
         hazard.cycleTimer = Math.max(1, hazard.period - hazard.warningLead);
         hazard.activeRemaining = 0;
+        hazard.hitDuringActivation = false;
         hazard.warning = false;
         hazard.phase = index * 1.7;
       }
@@ -1178,6 +1209,8 @@
     let nearestDistance = Infinity;
     let detectedEnemy = null;
     let detectedDistance = Infinity;
+    let coveredEnemy = null;
+    let coveredDistance = Infinity;
     for (const enemy of state.threats.enemies) {
       if (!enemy.enabled) continue;
       const dx = state.player.x - enemy.x;
@@ -1190,20 +1223,27 @@
       if (enemy.alerted && distance < detectedDistance) {
         detectedEnemy = enemy;
         detectedDistance = distance;
+      } else if (enemy.hostile && distance <= enemy.detectionRange * enemy.detectionRange &&
+        distance < coveredDistance &&
+        !hasThreatLineOfSight(enemy.x, enemy.y, state.player.x, state.player.y)) {
+        coveredEnemy = enemy;
+        coveredDistance = distance;
       }
     }
 
     const enemyLabel = detectedEnemy ? "ENEMY DETECTED"
+      : coveredEnemy ? "COVER BREAKS PURSUIT"
       : nearestEnemy && nearestDistance < 220 * 220 ? "WILDLIFE IN RANGE"
         : "NO ENEMY SIGNAL";
     const enemyDetails = detectedEnemy
       ? `${detectedEnemy.label} · ALERT`
+      : coveredEnemy ? `${coveredEnemy.label} · LINE BLOCKED`
       : nearestEnemy && nearestDistance < 220 * 220
         ? `${nearestEnemy.label} · ${nearestEnemy.hostile ? "PATROL" : "PASSIVE"}`
         : "PATROL AREA CLEAR";
     ui.enemyStatus.textContent = enemyLabel;
     ui.enemyDetails.textContent = enemyDetails;
-    ui.enemyStatus.className = detectedEnemy ? "danger" : nearestEnemy &&
+    ui.enemyStatus.className = detectedEnemy ? "danger" : coveredEnemy ? "safe" : nearestEnemy &&
       nearestDistance < 220 * 220 ? "warning" : "safe";
 
     let hazardText = "SAFE AREA";
@@ -1249,7 +1289,14 @@
 
   function registerThreatImpact(sourceTarget, sourceLabel, electrical) {
     const threats = state.threats;
-    if (threats.protectionTimer > 0 || state.phase !== "playing") return;
+    if (state.phase !== "playing") return;
+    for (const hazard of threats.hazards) {
+      if (hazard.enabled && hazard.target === sourceTarget) {
+        hazard.hitDuringActivation = true;
+        break;
+      }
+    }
+    if (threats.protectionTimer > 0) return;
     let batteryLost = false;
     let batteryIndex = getBatteryPercent(0) >= getBatteryPercent(1) ? 0 : 1;
     if (!isBatteryAvailable(batteryIndex) && isBatteryAvailable(1 - batteryIndex)) {
@@ -1303,6 +1350,43 @@
     return false;
   }
 
+  function hasThreatLineOfSight(startX, startY, endX, endY) {
+    const deltaX = endX - startX;
+    const deltaY = endY - startY;
+    for (const obstacle of state.collision.obstacles) {
+      let nearX = -Infinity;
+      let farX = Infinity;
+      let nearY = -Infinity;
+      let farY = Infinity;
+      if (Math.abs(deltaX) < 0.0001) {
+        if (startX < obstacle.x || startX > obstacle.x + obstacle.width) continue;
+      } else {
+        nearX = (obstacle.x - startX) / deltaX;
+        farX = (obstacle.x + obstacle.width - startX) / deltaX;
+        if (nearX > farX) {
+          const swap = nearX;
+          nearX = farX;
+          farX = swap;
+        }
+      }
+      if (Math.abs(deltaY) < 0.0001) {
+        if (startY < obstacle.y || startY > obstacle.y + obstacle.height) continue;
+      } else {
+        nearY = (obstacle.y - startY) / deltaY;
+        farY = (obstacle.y + obstacle.height - startY) / deltaY;
+        if (nearY > farY) {
+          const swap = nearY;
+          nearY = farY;
+          farY = swap;
+        }
+      }
+      const entry = Math.max(nearX, nearY);
+      const exit = Math.min(farX, farY);
+      if (entry > 0 && entry < 1 && exit > entry && exit > 0 && entry < 1) return false;
+    }
+    return true;
+  }
+
   function updateThreatSystem(delta) {
     if (state.phase !== "playing") return;
     const threats = state.threats;
@@ -1320,6 +1404,9 @@
       hazard.y = hazard.baseY;
       if (hazard.activeRemaining > 0) {
         hazard.activeRemaining = Math.max(0, hazard.activeRemaining - delta);
+        if (hazard.activeRemaining === 0 && !hazard.hitDuringActivation) {
+          recordHazardAvoidance();
+        }
       } else {
         hazard.cycleTimer -= delta;
         if (hazard.cycleTimer <= hazard.warningLead && !hazard.warning) {
@@ -1333,6 +1420,7 @@
         }
         if (hazard.cycleTimer <= 0) {
           hazard.activeRemaining = hazard.activeDuration;
+          hazard.hitDuringActivation = false;
           hazard.cycleTimer = hazard.period;
           hazard.warning = false;
         }
@@ -1352,7 +1440,8 @@
       const distanceSquared = dx * dx + dy * dy;
       const detectionRange = enemy.detectionRange * (enemy.alerted ? 1.18 : 1);
       const wasAlerted = enemy.alerted;
-      enemy.alerted = enemy.hostile && distanceSquared <= detectionRange * detectionRange;
+      enemy.alerted = enemy.hostile && distanceSquared <= detectionRange * detectionRange &&
+        hasThreatLineOfSight(enemy.x, enemy.y, state.player.x, state.player.y);
       const homeDx = enemy.homeX - enemy.x;
       const homeDy = enemy.homeY - enemy.y;
       enemy.returning = !enemy.alerted &&
@@ -3647,13 +3736,14 @@
   function updateLevelFourRotors(delta) {
     const stations = state.levelTwo.stations;
     const powerAvailable = isBatteryAvailable(0) || isBatteryAvailable(1);
+    const powerFactor = getStrategicPowerOutputFactor();
     const secondRotor = state.levelFour.rotorTwo;
     const firstOperatingTarget = state.levelFour.overdriveActive ? 188 : state.rotorTargetRpm;
     const secondOperatingTarget = state.levelFour.overdriveActive ? 188 : secondRotor.targetRpm;
     const firstTarget = powerAvailable && stations[0] && stations[0].energized
-      ? firstOperatingTarget : 0;
+      ? firstOperatingTarget * powerFactor : 0;
     const secondTarget = powerAvailable && stations[1] && stations[1].energized
-      ? secondOperatingTarget : 0;
+      ? secondOperatingTarget * powerFactor : 0;
     const responseFor = (target, current) => target > current ? 2.4 : 5.2;
     state.rotorRpm += (firstTarget - state.rotorRpm) *
       (1 - Math.exp(-responseFor(firstTarget, state.rotorRpm) * delta));
@@ -3774,6 +3864,7 @@
     const stations = state.levelTwo.stations;
     const level = state.levelFive;
     const powerAvailable = isBatteryAvailable(0) || isBatteryAvailable(1);
+    const powerFactor = getStrategicPowerOutputFactor();
     const rotors = [
       { rpm: state.rotorRpm, target: state.rotorTargetRpm, station: stations[0] },
       { rpm: state.levelFour.rotorTwo.rpm, target: state.levelFour.rotorTwo.targetRpm, station: stations[1] },
@@ -3781,7 +3872,7 @@
     ];
     const nextSpeeds = rotors.map((rotor) => {
       const target = powerAvailable && rotor.station && rotor.station.energized
-        ? level.overdriveActive ? 188 : rotor.target
+        ? (level.overdriveActive ? 188 : rotor.target) * powerFactor
         : 0;
       const response = target > rotor.rpm ? 2.4 : 5.2;
       return rotor.rpm + (target - rotor.rpm) * (1 - Math.exp(-response * delta));
@@ -4436,11 +4527,128 @@
       : state.phase === "playing" && isRelayLevel()
         ? "MOVE TO RELAY"
         : state.phase === "paused" ? "CHARGER PAUSED" : "CHARGER OFFLINE";
-    ui.powerConsumptionMode.classList.toggle("warning", systemRunning && state.batteryStats.mode === "STANDBY DRAW");
+    ui.powerConsumptionMode.classList.toggle(
+      "warning",
+      systemRunning && (state.batteryStats.mode === "STANDBY DRAW" || state.batteryStats.powerShortage)
+    );
     ui.powerSourceControl.setAttribute(
       "aria-label",
       `Power priority: ${sourceLabels[state.batterySourceMode]}. Switch source mode`
     );
+    updateStrategyHud();
+  }
+
+  function updateStrategyHud() {
+    const allocation = getPowerAllocationProfile();
+    const demand = Math.ceil(state.batteryStats.powerDemand);
+    const shortage = state.batteryStats.powerShortage;
+    ui.powerAllocation.textContent = `${allocation.label} · ${allocation.drive}/${allocation.reserve}`;
+    ui.powerAllocationControl.disabled = state.phase !== "playing";
+    ui.powerAllocationControl.setAttribute(
+      "aria-label",
+      `Power allocation ${allocation.label}, ${allocation.drive}% drive and ${allocation.reserve}% reserve. Cycle allocation`
+    );
+    ui.strategyCapacity.textContent = `${allocation.drive}% DRIVE · ${demand}% REQ`;
+    ui.strategyCapacity.className = shortage ? "warning" : "active";
+    ui.strategyCircuit.textContent = shortage
+      ? "POWER SHORTAGE"
+      : isCurrentFlowing()
+        ? `STABLE · ${state.strategy.circuitStableSeconds.toFixed(1)} S`
+        : state.current ? "CIRCUIT OPEN" : "STANDBY";
+    ui.strategyCircuit.className = shortage ? "warning"
+      : isCurrentFlowing() ? "active" : "safe";
+
+    const batteryOne = getBatteryPercent(0);
+    const batteryTwo = getBatteryPercent(1);
+    const averageReserve = (batteryOne + batteryTwo) / 2;
+    const imbalance = Math.abs(batteryOne - batteryTwo);
+    let secondaryLabel;
+    let secondaryProgress;
+    let secondaryReady;
+    if (state.level.number === 2) {
+      secondaryLabel = "BALANCE CELLS WITHIN 12%";
+      secondaryProgress = Math.max(0, Math.min(100, 100 - imbalance / 12 * 100));
+      secondaryReady = imbalance <= 12;
+    } else if (state.level.number === 3) {
+      secondaryLabel = "EVADE TWO PRESSURE PULSES";
+      secondaryProgress = Math.min(100, state.strategy.pressureAvoidances * 50);
+      secondaryReady = state.strategy.pressureAvoidances >= 2;
+    } else if (state.level.number === 4) {
+      secondaryLabel = "FINISH WITH 40% RESERVE";
+      secondaryProgress = Math.min(100, averageReserve / 40 * 100);
+      secondaryReady = averageReserve >= 40;
+    } else if (state.level.number === 5) {
+      secondaryLabel = "KEEP BOTH CELLS ABOVE 25%";
+      secondaryProgress = Math.min(100, Math.min(batteryOne, batteryTwo) / 25 * 100);
+      secondaryReady = batteryOne >= 25 && batteryTwo >= 25;
+    } else {
+      secondaryLabel = "HOLD 70% BATTERY RESERVE";
+      secondaryProgress = Math.min(100, averageReserve / 70 * 100);
+      secondaryReady = averageReserve >= 70;
+    }
+    const secondarySuffix = state.strategy.secondaryCompleted
+      ? " · BONUS"
+      : state.strategy.finalized ? " · MISSED"
+        : secondaryReady ? " · READY" : ` · ${Math.round(secondaryProgress)}%`;
+    ui.strategySecondary.textContent = `${secondaryLabel}${secondarySuffix}`;
+    ui.strategySecondary.className = state.strategy.secondaryCompleted
+      ? "active" : secondaryReady ? "safe" : "warning";
+    ui.strategyHazardsAverted.textContent = String(
+      state.strategy.hazardAvoidances
+    );
+    ui.strategyScore.textContent = String(
+      state.strategy.finalized ? state.strategy.finalScore : state.strategy.score
+    ).padStart(4, "0");
+  }
+
+  function getPowerAllocationProfile() {
+    return powerAllocationProfiles[state.strategy.allocationIndex] || powerAllocationProfiles[0];
+  }
+
+  function getStrategicPowerDemand() {
+    let rotorCount = 0;
+    let totalRpm = 0;
+    let overdriveActive = false;
+    if (state.level.number === 5 && state.levelFive) {
+      const stations = state.levelTwo.stations;
+      if (stations[0] && stations[0].energized) {
+        rotorCount += 1;
+        totalRpm += state.rotorRpm;
+      }
+      if (stations[1] && stations[1].energized) {
+        rotorCount += 1;
+        totalRpm += state.levelFour.rotorTwo.rpm;
+      }
+      if (stations[2] && stations[2].energized) {
+        rotorCount += 1;
+        totalRpm += state.levelFive.rotorThree.rpm;
+      }
+      overdriveActive = state.levelFive.overdriveActive;
+    } else if (state.level.number === 4 && state.levelFour) {
+      const stations = state.levelTwo.stations;
+      if (stations[0] && stations[0].energized) {
+        rotorCount += 1;
+        totalRpm += state.rotorRpm;
+      }
+      if (stations[1] && stations[1].energized) {
+        rotorCount += 1;
+        totalRpm += state.levelFour.rotorTwo.rpm;
+      }
+      overdriveActive = state.levelFour.overdriveActive;
+    } else if (isCurrentFlowing()) {
+      rotorCount = 1;
+      totalRpm = state.rotorRpm;
+    }
+
+    if (rotorCount === 0) return state.current ? 12 : 0;
+    return Math.min(100, 12 + rotorCount * 8 + totalRpm / rotorCount * 0.14 +
+      (overdriveActive ? 8 : 0));
+  }
+
+  function getStrategicPowerOutputFactor() {
+    const profile = getPowerAllocationProfile();
+    const demand = getStrategicPowerDemand();
+    return demand > profile.drive ? profile.drive / demand : 1;
   }
 
   function getBatteryLoadShare(index) {
@@ -4463,6 +4671,10 @@
     const currentFlowing = isCurrentFlowing();
     const rpm = state.rotorRpm;
     const hasAvailableBattery = isBatteryAvailable(0) || isBatteryAvailable(1);
+    const allocation = getPowerAllocationProfile();
+    const powerDemand = getStrategicPowerDemand();
+    const allocationFactor = powerDemand > allocation.drive ? allocation.drive / powerDemand : 1;
+    const powerShortage = hasAvailableBattery && powerDemand > allocation.drive;
     const brushActivity = isAnyBrushMoving();
     const depthLoadFactor = state.depth.zone >= 2
       ? state.level.number === 5 ? 2
@@ -4502,8 +4714,8 @@
       : currentFlowing
         ? 0.12 + rpm * 0.002 + Math.max(0, rpm - 120) * 0.004 + (brushActivity ? 0.12 : 0)
         : state.current ? 0.025 + (brushActivity ? 0.12 : 0) : brushActivity ? 0.12 : 0;
-    const drainRate = baseDrainRate * depthLoadFactor;
-    const powerMode = state.level.number === 5 && state.levelFive.overdriveActive
+    const drainRate = baseDrainRate * allocationFactor * allocation.drainMultiplier * depthLoadFactor;
+    const operatingMode = state.level.number === 5 && state.levelFive.overdriveActive
       ? "ABYSSAL OVERDRIVE"
       : state.level.number === 5 && levelFiveRotorLoad > 0
         ? "MASTER NETWORK LOAD"
@@ -4515,6 +4727,7 @@
       ? rpm > 120 ? "HIGH POWER" : "NORMAL OPERATION"
       : !hasAvailableBattery ? "NO POWER SOURCE"
         : state.current ? "STANDBY DRAW" : brushActivity ? "CONTACT SWITCH" : "IDLE · NO DRAW";
+    const powerMode = powerShortage ? "POWER SHORTAGE" : operatingMode;
     let completedChargeMessage = "";
     const loadShareOne = getBatteryLoadShare(0);
     const loadShareTwo = getBatteryLoadShare(1);
@@ -4548,6 +4761,12 @@
     state.batteryStats.drainRate = drainRate;
     state.batteryStats.rechargeRate = rechargeRate;
     state.batteryStats.mode = powerMode;
+    state.batteryStats.powerDemand = powerDemand;
+    state.batteryStats.allocatedPower = allocation.drive;
+    state.batteryStats.powerShortage = powerShortage;
+    state.strategy.circuitStableSeconds = currentFlowing && !powerShortage
+      ? state.strategy.circuitStableSeconds + delta
+      : 0;
     state.batteryStats.energySpent += totalDrain * delta;
     if (currentFlowing || brushActivity) state.batteryStats.usefulEnergy += totalDrain * delta;
     state.batteryStats.efficiency = state.batteryStats.energySpent > 0
@@ -4833,6 +5052,7 @@
       notify("COMPLETE THE CURRENT GUIDANCE STEP FIRST");
       return;
     }
+    recordStrategyObjective();
     state.level.tutorialIndex = Math.min(
       state.level.tutorialIndex + 1,
       levelOneTutorial.length - 1
@@ -4861,7 +5081,9 @@
         Math.min(5, levelNumber + 1),
         state.level.unlockedLevel
       );
+      recordStrategyObjective();
     }
+    finalizeStrategyScore(success);
     state.phase = success ? "complete" : "failed";
     state.keys.clear();
     if (!success) {
@@ -4943,6 +5165,14 @@
     } else {
       ui.victoryLevelList.replaceChildren();
     }
+    const objectiveTotal = levelNumber === 5 ? levelFiveObjectives.length
+      : levelNumber === 4 ? levelFourObjectives.length
+        : levelNumber === 3 ? levelThreeObjectives.length
+          : levelNumber === 2 ? levelTwoObjectives.length : levelOneTutorial.length;
+    stats.push(["PRIMARY OBJECTIVES", `${Math.min(state.strategy.objectivesCompleted, objectiveTotal)} / ${objectiveTotal}`]);
+    stats.push(["STRATEGY SCORE", String(state.strategy.finalScore).padStart(4, "0")]);
+    stats.push(["SECONDARY OBJECTIVE", state.strategy.secondaryCompleted
+      ? "COMPLETE · +100 BONUS" : "OPTIONAL · NOT REQUIRED"]);
     ui.resultStats.classList.toggle("level-four-result", levelNumber === 4);
     ui.resultStats.classList.toggle("level-five-result", levelNumber === 5);
     ui.resultStats.replaceChildren();
@@ -5069,6 +5299,7 @@
     }
 
     if (completedObjective) {
+      recordStrategyObjective();
       notify(`OBJECTIVE ${String(level.stage).padStart(2, "0")} COMPLETE`);
     }
     level.tutorialTimer += delta;
@@ -5117,6 +5348,7 @@
           notify("PRESSURE PULSE HIT · BATTERY RESERVES −3.5%");
           updateBatteryWarnings();
         } else {
+          recordPressureAvoidance();
           notify("PRESSURE PULSE PASSED · SAFE ROUTE CLEAR");
         }
       }
@@ -5201,6 +5433,7 @@
     }
 
     if (completedObjective) {
+      recordStrategyObjective();
       notify(`OBJECTIVE ${String(level.stage).padStart(2, "0")} COMPLETE`);
       updateHud();
     }
@@ -5275,6 +5508,7 @@
           notify("PRESSURE WAVE HIT · BATTERY RESERVES −2%");
           updateBatteryWarnings();
         } else {
+          recordPressureAvoidance();
           notify("PRESSURE WAVE PASSED · UPPER ROUTE CLEAR");
         }
       }
@@ -5357,6 +5591,8 @@
     }
 
     if (completedObjective) {
+      recordStrategyObjective();
+      if (level.stage === 8) addStrategyPoints(50);
       notify(`OBJECTIVE ${String(level.stage).padStart(2, "0")} COMPLETE`);
       updateHud();
     }
@@ -5417,6 +5653,7 @@
           notify("PRESSURE SURGE HIT · RESERVES −3% · ROTOR SPEED REDUCED");
           updateBatteryWarnings();
         } else {
+          recordPressureAvoidance();
           notify("PRESSURE SURGE PASSED · UPPER ROUTE CLEAR");
         }
       }
@@ -5501,6 +5738,8 @@
     }
 
     if (completedObjective) {
+      recordStrategyObjective();
+      if (level.stage === 11) addStrategyPoints(60);
       notify(`MISSION OBJECTIVE ${String(level.stage).padStart(2, "0")} COMPLETE`);
       updateHud();
     }
@@ -5528,6 +5767,17 @@
   function setCurrent(enabled) {
     state.current = enabled;
     syncElectricalSystem();
+    if (state.electrical.flowing) {
+      const stationIndex = isRelayLevel() ? state.levelTwo.activeStation : 0;
+      if (!state.strategy.connectedStations[stationIndex]) {
+        state.strategy.connectedStations[stationIndex] = true;
+        addStrategyPoints(20);
+      }
+      if (!state.strategy.firstCircuitRestored) {
+        state.strategy.firstCircuitRestored = true;
+        addStrategyPoints(20);
+      }
+    }
     if (state.level.number === 5 && enabled && state.levelFive.stage >= 11 &&
       state.levelTwo.activeStation === 0 &&
       state.levelTwo.stations.slice(1).every((station) => station.energized) &&
@@ -5548,6 +5798,90 @@
     } else {
       notify("CURRENT ARMED · BATTERY SUPPLY REQUIRED");
     }
+  }
+
+  function addStrategyPoints(points) {
+    state.strategy.score = Math.min(9999, state.strategy.score + points);
+  }
+
+  function resetStrategyState() {
+    state.strategy.allocationIndex = 0;
+    state.strategy.score = 0;
+    state.strategy.finalScore = 0;
+    state.strategy.finalized = false;
+    state.strategy.objectivesCompleted = 0;
+    state.strategy.hazardAvoidances = 0;
+    state.strategy.pressureAvoidances = 0;
+    state.strategy.powerManaged = false;
+    state.strategy.secondaryCompleted = false;
+    state.strategy.connectedStations.fill(false);
+    state.strategy.firstCircuitRestored = false;
+    state.strategy.circuitStableSeconds = 0;
+  }
+
+  function recordStrategyObjective() {
+    state.strategy.objectivesCompleted += 1;
+    addStrategyPoints(20);
+  }
+
+  function recordHazardAvoidance() {
+    if (state.strategy.hazardAvoidances >= 6) return;
+    state.strategy.hazardAvoidances += 1;
+    addStrategyPoints(20);
+  }
+
+  function recordPressureAvoidance() {
+    state.strategy.pressureAvoidances += 1;
+    recordHazardAvoidance();
+  }
+
+  function markPowerManaged() {
+    if (!state.strategy.powerManaged) {
+      state.strategy.powerManaged = true;
+      addStrategyPoints(15);
+    }
+    if (state.level.number === 2) state.levelTwo.powerManaged = true;
+    if (state.level.number === 3) state.levelThree.powerManaged = true;
+    if (state.level.number === 4) state.levelFour.powerManaged = true;
+    if (state.level.number === 5) state.levelFive.powerManaged = true;
+  }
+
+  function cyclePowerAllocation() {
+    if (state.phase !== "playing") return;
+    state.strategy.allocationIndex =
+      (state.strategy.allocationIndex + 1) % powerAllocationProfiles.length;
+    markPowerManaged();
+    const allocation = getPowerAllocationProfile();
+    const demand = getStrategicPowerDemand();
+    state.batteryStats.powerDemand = demand;
+    state.batteryStats.allocatedPower = allocation.drive;
+    state.batteryStats.powerShortage =
+      (isBatteryAvailable(0) || isBatteryAvailable(1)) && demand > allocation.drive;
+    updateHud();
+    notify(`POWER ALLOCATION · ${allocation.label} · ${allocation.drive}% DRIVE / ${allocation.reserve}% RESERVE`);
+  }
+
+  function isSecondaryObjectiveComplete() {
+    const batteryOne = getBatteryPercent(0);
+    const batteryTwo = getBatteryPercent(1);
+    if (state.level.number === 2) return Math.abs(batteryOne - batteryTwo) <= 12;
+    if (state.level.number === 3) return state.strategy.pressureAvoidances >= 2;
+    if (state.level.number === 4) return (batteryOne + batteryTwo) / 2 >= 40;
+    if (state.level.number === 5) return batteryOne >= 25 && batteryTwo >= 25;
+    return (batteryOne + batteryTwo) / 2 >= 70;
+  }
+
+  function finalizeStrategyScore(success) {
+    if (state.strategy.finalized) return;
+    state.strategy.secondaryCompleted = success && isSecondaryObjectiveComplete();
+    if (success) {
+      const averageReserve = (getBatteryPercent(0) + getBatteryPercent(1)) / 2;
+      addStrategyPoints(Math.round(averageReserve * 0.75));
+      addStrategyPoints(Math.min(100, Math.floor(state.strategy.circuitStableSeconds * 2)));
+      if (state.strategy.secondaryCompleted) addStrategyPoints(100);
+    }
+    state.strategy.finalScore = state.strategy.score;
+    state.strategy.finalized = true;
   }
 
   function toggleBatteryCharging(index) {
@@ -5571,10 +5905,7 @@
       return;
     }
     state.batteryCharging[index] = true;
-    if (state.level.number === 2) state.levelTwo.powerManaged = true;
-    if (state.level.number === 3) state.levelThree.powerManaged = true;
-    if (state.level.number === 4) state.levelFour.powerManaged = true;
-    if (state.level.number === 5) state.levelFive.powerManaged = true;
+    markPowerManaged();
     updateBatteryHud();
     updateBatterySystemHud();
     updateLevelHud();
@@ -5588,10 +5919,7 @@
     if (isBatteryAvailable(1)) availableModes.push(2);
     const currentModeIndex = availableModes.indexOf(state.batterySourceMode);
     state.batterySourceMode = availableModes[(currentModeIndex + 1) % availableModes.length];
-    if (state.level.number === 2) state.levelTwo.powerManaged = true;
-    if (state.level.number === 3) state.levelThree.powerManaged = true;
-    if (state.level.number === 4) state.levelFour.powerManaged = true;
-    if (state.level.number === 5) state.levelFive.powerManaged = true;
+    markPowerManaged();
     updateBatterySystemHud();
     updateLevelHud();
     const sourceLabels = ["AUTO BALANCE", "BATTERY 01 PRIORITY", "BATTERY 02 PRIORITY"];
@@ -5697,6 +6025,7 @@
 
   function restartGame() {
     resetLevelProgress();
+    resetStrategyState();
     state.phase = "playing";
     state.batteries = [true, true];
     state.batteryEnergy = state.level.number === 5
@@ -5716,6 +6045,9 @@
     state.batteryStats.usefulEnergy = 0;
     state.batteryStats.efficiency = 100;
     state.batteryStats.mode = "IDLE · NO DRAW";
+    state.batteryStats.powerDemand = 0;
+    state.batteryStats.allocatedPower = 60;
+    state.batteryStats.powerShortage = false;
     state.highDrainWarning = false;
     state.rapidDrainWarning = false;
     state.current = false;
@@ -5861,7 +6193,8 @@
       } else if (state.level.number === 5) {
         updateLevelFiveRotors(delta);
       } else {
-        const targetRpm = isCurrentFlowing() ? state.rotorTargetRpm : 0;
+        const targetRpm = isCurrentFlowing()
+          ? state.rotorTargetRpm * getStrategicPowerOutputFactor() : 0;
         const response = targetRpm > state.rotorRpm ? 2.4 : 5.2;
         state.rotorRpm += (targetRpm - state.rotorRpm) * (1 - Math.exp(-response * delta));
         state.rotorAngle = (state.rotorAngle + state.rotorRpm * (Math.PI * 2 / 60) * delta) % (Math.PI * 2);
@@ -5949,6 +6282,7 @@
     button.addEventListener("click", () => toggleBatteryCharging(index));
   });
   ui.powerSourceControl.addEventListener("click", cycleBatterySource);
+  ui.powerAllocationControl.addEventListener("click", cyclePowerAllocation);
   ui.current.addEventListener("click", () => setCurrent(!state.current));
   ui.brushCounterclockwise.addEventListener("click", () => rotateSelectedBrush(-1));
   ui.brushClockwise.addEventListener("click", () => rotateSelectedBrush(1));
@@ -5972,6 +6306,8 @@
       chargeLowestBattery();
     } else if (key === "x" && state.phase === "playing") {
       cycleBatterySource();
+    } else if (key === "g" && state.phase === "playing") {
+      cyclePowerAllocation();
     } else if (key === "shift" && state.phase === "playing") {
       tryDash();
     } else if (key === "o" && state.phase === "playing" && state.level.number === 4) {

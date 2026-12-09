@@ -114,6 +114,10 @@
                 <span>POWER SOURCE <b id="active-power-source">DUAL · AUTO BALANCE</b></span>
                 <button id="power-source-control" type="button" aria-label="Switch power source priority">CYCLE</button>
               </div>
+              <div class="battery-source-row">
+                <span>POWER ALLOCATION <b id="power-allocation-value">BALANCED · 60/40</b></span>
+                <button id="power-allocation-control" type="button" aria-label="Cycle power allocation" title="Cycle power allocation (G)">CYCLE</button>
+              </div>
               <div class="battery-reserve-row">
                 <span>AVAILABLE POWER <b id="total-power-availability">100%</b></span>
                 <span>BALANCE <b id="battery-balance-status">BALANCED</b></span>
@@ -215,6 +219,13 @@
           <span>HAZARD <b id="hazard-status">SAFE AREA</b></span>
           <span>SAFETY <b id="protection-status">SAFE</b></span>
         </div>
+        <div class="strategy-readout" role="status" aria-live="polite">
+          <span>CAPACITY <b id="strategy-capacity">60% DRIVE · 0% REQ</b></span>
+          <span>CIRCUIT <b id="strategy-circuit">OPEN</b></span>
+          <span>SECONDARY <b id="strategy-secondary">HOLD 70% RESERVE · 100%</b></span>
+          <span>HAZARDS AVERTED <b id="strategy-hazards-averted">0</b></span>
+          <span>STRATEGY SCORE <b id="strategy-score">0000</b></span>
+        </div>
       </div>
 
       <section class="tutorial-card" id="tutorial-card" aria-label="Abyssal Initiation tutorial" hidden>
@@ -235,7 +246,7 @@
           <span class="status-ring" id="game-status-ring"></span>
           <div><span class="eyebrow">SYSTEM STATUS</span><b id="game-status">AWAITING OPERATOR</b></div>
         </div>
-        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">TAB</span> select brush <span class="hint-divider">·</span> <span class="keycap">Q/E</span> turn <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">C</span> recharge low battery <span class="hint-divider">·</span> <span class="keycap">X</span> power priority <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause <span class="dash-hint" id="dash-hint" hidden><span class="hint-divider">·</span> <span class="keycap">SHIFT</span> dash</span><span class="dash-hint" id="overdrive-hint" hidden><span class="hint-divider">·</span> <span class="keycap">O</span> overdrive</span></div>
+        <div class="operator-hint"><span class="keycap">WASD</span> / arrows move <span class="hint-divider">·</span> <span class="keycap">TAB</span> select brush <span class="hint-divider">·</span> <span class="keycap">Q/E</span> turn <span class="hint-divider">·</span> <span class="keycap">1</span><span class="keycap">2</span> batteries <span class="hint-divider">·</span> <span class="keycap">C</span> recharge low battery <span class="hint-divider">·</span> <span class="keycap">X</span> power priority <span class="hint-divider">·</span> <span class="keycap">G</span> allocation <span class="hint-divider">·</span> <span class="keycap">P</span> / ESC pause <span class="dash-hint" id="dash-hint" hidden><span class="hint-divider">·</span> <span class="keycap">SHIFT</span> dash</span><span class="dash-hint" id="overdrive-hint" hidden><span class="hint-divider">·</span> <span class="keycap">O</span> overdrive</span></div>
         <div class="action-buttons">
           <button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause (P)">Ⅱ <span>PAUSE</span></button>
           <button class="icon-button" id="restart-button" type="button" aria-label="Restart game" title="Restart (R)">↻ <span>RESTART</span></button>

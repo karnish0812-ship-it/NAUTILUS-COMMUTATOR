@@ -166,7 +166,8 @@ button { color: inherit; }
 .battery-source-row > span { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .battery-source-row b, .battery-reserve-row b { color: #c3d9d8; font-weight: 400; }
 .battery-source-row button { min-height: 17px; padding: 0 5px; border: 1px solid #9dcac42b; background: #081b27d9; color: var(--cyan); cursor: pointer; font: 6px var(--mono); }
-.battery-source-row button:hover { border-color: #62e5e277; }
+.battery-source-row button:hover:not(:disabled) { border-color: #62e5e277; }
+.battery-source-row button:disabled { opacity: .5; cursor: not-allowed; }
 .battery-reserve-row > span { white-space: nowrap; }
 .battery-reserve-row b.warning { color: #f1ae7d; }
 .battery-optimization-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; color: #6f888e; }
@@ -262,6 +263,12 @@ button { color: inherit; }
 .threat-readout #threat-indicator { display: inline-block; width: 5px; height: 5px; margin-right: 4px; border: 1px solid #62e5e2; border-radius: 50%; }
 .threat-readout #threat-indicator.warning { border-color: #e8c176; background: #e8c176; box-shadow: 0 0 6px #e8c17677; }
 .threat-readout #threat-indicator.danger { border-color: #eb756f; background: #eb756f; box-shadow: 0 0 7px #eb756f88; }
+.strategy-readout { display: flex; flex: 1 0 100%; align-items: center; justify-content: flex-end; gap: 12px; margin-top: -7px; color: #70898d; font: 6px var(--mono); letter-spacing: .05em; flex-wrap: wrap; }
+.strategy-readout > span { white-space: nowrap; }
+.strategy-readout b { color: #a8c0c1; font-weight: 400; }
+.strategy-readout b.warning { color: #f1ae7d; }
+.strategy-readout b.active { color: var(--cyan); }
+.strategy-readout b.safe { color: #92aaa9; }
 .collision-debug-hint kbd { padding: 1px 3px; border: 1px solid #a4cfca33; color: #b7cece; font: inherit; }
 .bottom-bar { position: relative; z-index: 2; min-height: 52px; margin-top: auto; padding-top: 11px; border-top: 1px solid #aedbd51d; }
 .game-status { gap: 10px; }
@@ -359,6 +366,9 @@ button { color: inherit; }
   .rotor-card { min-height: 213px; }
   .telemetry-label { font-size: 7px; }
   .telemetry-value b { font-size: 20px; }
+  .battery-source-row { flex-wrap: wrap; }
+  .battery-source-row > span { min-width: 0; flex: 1 1 100%; flex-wrap: wrap; white-space: normal; }
+  .battery-source-row button { margin-left: auto; }
   .state-value { margin-top: 9px; }
   .state-caption { font-size: 7px; }
   .control-link { font-size: 7px; }
@@ -384,7 +394,7 @@ button { color: inherit; }
   .player-readouts { align-items: flex-start; flex-direction: column; gap: 6px; }
   .depth-pressure-readout { max-width: 100%; flex-wrap: wrap; gap: 5px; }
   .interaction-readout { flex-wrap: wrap; white-space: normal; }
-  .collision-readout, .threat-readout { justify-content: flex-start; flex-wrap: wrap; gap: 7px; }
+  .collision-readout, .threat-readout, .strategy-readout { justify-content: flex-start; flex-wrap: wrap; gap: 7px; }
   .title-panel h2 { font-size: 36px; }
   .title-coordinate, .title-warning { bottom: 19px; font-size: 7px; }
   .title-warning { right: 14px; }
